@@ -115,7 +115,7 @@ public class TvFixedDarkSurfaceContrastTest {
         for (String file : new String[]{
                 "src/main/res/values/webhtv_tokens.xml",
                 "src/main/res/values/colors.xml",
-                "src/leanback/res/values/colors.xml"}) {
+                "src/main/res/values/colors.xml"}) {
             String source = readIfExists(file);
             if (source == null) continue;
             Matcher matcher = COLOR_ENTRY.matcher(withoutComments(source));
@@ -136,7 +136,7 @@ public class TvFixedDarkSurfaceContrastTest {
             if (value.startsWith("#")) return value;
             if (value.startsWith("@color/")) return literalOf(value.substring("@color/".length()), seen);
         }
-        for (String directory : new String[]{"src/main/res/color", "src/leanback/res/color"}) {
+        for (String directory : new String[]{"src/main/res/color", "src/main/res/color"}) {
             String source = readIfExists(directory + "/" + name + ".xml");
             if (source == null) continue;
             if (withoutComments(source).contains("?attr/")) return null;
@@ -206,7 +206,7 @@ public class TvFixedDarkSurfaceContrastTest {
     private static List<String> fixedFills(String name) {
         List<String> fills = new ArrayList<>();
         boolean palette = false;
-        for (String directory : new String[]{"src/main/res/drawable", "src/leanback/res/drawable"}) {
+        for (String directory : new String[]{"src/main/res/drawable", "src/main/res/drawable"}) {
             String source = readIfExists(directory + "/" + name + ".xml");
             if (source == null) continue;
             String body = RIPPLE_COLOR.matcher(MASK_ITEM.matcher(PADDING.matcher(STROKE.matcher(withoutComments(source))
@@ -251,7 +251,7 @@ public class TvFixedDarkSurfaceContrastTest {
     public void paletteForegroundsStayReadableOnFixedDarkSurfaces() throws Exception {
         loadLiterals();
         List<Path> layouts = new ArrayList<>();
-        for (String directory : new String[]{"src/leanback/res/layout", "src/main/res/layout"}) {
+        for (String directory : new String[]{"src/main/res/layout", "src/main/res/layout"}) {
             Path base = root().resolve(directory);
             if (!Files.isDirectory(base)) continue;
             try (var paths = Files.walk(base)) {
@@ -266,6 +266,9 @@ public class TvFixedDarkSurfaceContrastTest {
         List<String> failures = new ArrayList<>();
         for (Path layout : layouts) {
             String name = layout.getFileName().toString();
+            // 4.6-c6 把池化布局按侧拆名成 _tv/_phone，两者都落在 main 下；
+            // 这是 TV 扫描，触屏变体不属于它的渲染面。
+            if (name.endsWith("_phone.xml")) continue;
             if (isLabLayout(name)) continue;
             String source = Files.readString(layout, StandardCharsets.UTF_8).replace("\r\n", "\n");
             for (String[] hit : inspect(source)) {
@@ -366,7 +369,7 @@ public class TvFixedDarkSurfaceContrastTest {
                 {"src/main/res/layout/dialog_display.xml", "shape_display_dialog_panel"},
                 {"src/main/res/layout/dialog_disc_menu.xml", "shape_disc_menu_panel"},
                 {"src/main/res/layout/dialog_audio_comment.xml", "shape_audio_playlist_panel"},
-                {"src/leanback/res/layout/dialog_exit_confirm.xml", "selector_exit_confirm_primary"},
+                {"src/main/res/layout/dialog_exit_confirm.xml", "selector_exit_confirm_primary"},
         };
         for (String[] expectation : expectations) {
             String source = readIfExists(expectation[0]);

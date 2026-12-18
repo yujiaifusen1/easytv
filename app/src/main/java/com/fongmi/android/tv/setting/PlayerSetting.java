@@ -1,13 +1,13 @@
 package com.fongmi.android.tv.setting;
 
+import com.fongmi.android.tv.core.setting.BackgroundPlaybackPolicy;
 import android.content.Intent;
 import android.provider.Settings;
 
-import com.fongmi.android.tv.App;
-import com.fongmi.android.tv.R;
-import com.fongmi.android.tv.player.VideoAspectMode;
+import com.fongmi.android.tv.bean.VideoAspectMode;
 import com.fongmi.android.tv.utils.BrightnessPolicy;
 import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.utils.Prefers;
 
 public class PlayerSetting {
@@ -53,9 +53,7 @@ public class PlayerSetting {
     public static final int NIGHT_MODE_MEDIUM = 2;
     public static final int NIGHT_MODE_HIGH = 3;
     public static final int NIGHT_MODE_AUTO = 0;
-    public static final int NIGHT_MODE_ALWAYS_OFF = 1;
     public static final int NIGHT_MODE_ALWAYS_ON = 2;
-    private static final int DEFAULT_PLAY_CACHE_OPTION = 0;
     private static final String KEY_IMMERSIVE_AUDIO_PLAYBACK = "immersive_audio_playback";
     private static final String KEY_FAILURE_FALLBACK = "player_failure_fallback";
     private static final String KEY_CUSTOM_ASPECT_WIDTH = "custom_aspect_width";
@@ -100,7 +98,7 @@ public class PlayerSetting {
 
     /**
      * 当前实际在跑的内核，与全局默认内核解耦。
-     * 播放器里切内核只影响本次播放（并由 History 按剧集记住），不再回写全局默认，
+     * 播放器里切内核只影响本次播放（并由观影记录按剧集记住），不再回写全局默认，
      * 因此运行期凡是问「现在用的是哪个内核」的地方都要读这里，而不是 getPlayer()；
      * getPlayer() 只代表设置页里的全局默认值，也是没有播放会话时的兜底。
      */
@@ -187,10 +185,6 @@ public class PlayerSetting {
 
     public static int sanitizePlayer(int player) {
         return isPlayer(player) ? player : EXO;
-    }
-
-    public static int resolvePlayer(int player) {
-        return isPlayer(player) ? player : getPlayer();
     }
 
     public static boolean isPlayerAvailable(int player) {
@@ -735,7 +729,7 @@ public class PlayerSetting {
     }
 
     public static boolean hasCaption() {
-        return new Intent(Settings.ACTION_CAPTIONING_SETTINGS).resolveActivity(App.get().getPackageManager()) != null;
+        return new Intent(Settings.ACTION_CAPTIONING_SETTINGS).resolveActivity(AppContext.current().context().getPackageManager()) != null;
     }
 
     public static boolean isTunnel() {
@@ -757,10 +751,6 @@ public class PlayerSetting {
 
     public static boolean isExoEnhanced() {
         return Prefers.getBoolean("exo_4k_compat");
-    }
-
-    public static void putExo4KCompat(boolean value) {
-        putExoEnhanced(value);
     }
 
     public static void putExoEnhanced(boolean value) {
@@ -857,11 +847,6 @@ public class PlayerSetting {
         Prefers.put("desktop_lyrics_y", y);
     }
 
-    public static void resetDesktopLyricsPosition() {
-        Prefers.remove("desktop_lyrics_x");
-        Prefers.remove("desktop_lyrics_y");
-    }
-
     public static long getLyricsTimeOffsetMs() {
         return Math.min(Math.max(Prefers.getLong("lyrics_time_offset", 0L), -5000L), 5000L);
     }
@@ -955,48 +940,24 @@ public class PlayerSetting {
         return isDisplaySize();
     }
 
-    public static void putOsdResolution(boolean value) {
-        putDisplaySize(value);
-    }
-
     public static boolean isOsdTime() {
         return isDisplayTime();
-    }
-
-    public static void putOsdTime(boolean value) {
-        putDisplayTime(value);
     }
 
     public static boolean isOsdProgress() {
         return isDisplayProgress();
     }
 
-    public static void putOsdProgress(boolean value) {
-        putDisplayProgress(value);
-    }
-
     public static boolean isOsdTraffic() {
         return isDisplayTraffic();
-    }
-
-    public static void putOsdTraffic(boolean value) {
-        putDisplayTraffic(value);
     }
 
     public static boolean isOsdMini() {
         return isDisplayMini();
     }
 
-    public static void putOsdMini(boolean value) {
-        putDisplayMini(value);
-    }
-
     public static boolean isOsdSize() {
         return isDisplaySize();
-    }
-
-    public static void putOsdSize(boolean value) {
-        putDisplaySize(value);
     }
 
     public static boolean isOsdDiagnostics() {
@@ -1058,7 +1019,4 @@ public class PlayerSetting {
         return mode >= NIGHT_MODE_AUTO && mode <= NIGHT_MODE_ALWAYS_ON ? mode : NIGHT_MODE_AUTO;
     }
 
-    public static void putNightModeDefault(int mode) {
-        Prefers.put("night_mode_default", Math.min(Math.max(mode, NIGHT_MODE_AUTO), NIGHT_MODE_ALWAYS_ON));
-    }
 }

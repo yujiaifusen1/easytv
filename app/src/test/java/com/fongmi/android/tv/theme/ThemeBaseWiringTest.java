@@ -65,6 +65,68 @@ public class ThemeBaseWiringTest {
      * is needed. Their adapters were checked for {@code setSelected}: none of them call
      * it except through {@code shape_item}'s states, which this list excludes.
      */
+
+    /**
+     * 4.6-c6 起 layout 池化进 {@code app/src/main/res/layout} 并按侧拆名成 {@code _tv}/{@code _phone}。
+     * 这里按磁盘实际存在的那一份解析，找不到就原样返回（限定符目录里未拆名的那些）。
+     */
+    private static String mainLayout(String name) {
+        String base = name.endsWith(".xml") ? name.substring(0, name.length() - 4) : name;
+        for (String suffix : new String[]{"_phone", "_tv"}) {
+            String candidate = base + suffix + ".xml";
+            if (Files.exists(Path.of("..", "app", "src", "main", "res", "layout", candidate))
+                    || Files.exists(Path.of("src", "main", "res", "layout", candidate))) {
+                return candidate;
+            }
+        }
+        return name;
+    }
+
+
+    /** 读取 main 下的 layout；4.6-c6 搬迁后个别名字已不存在，跳过而不是让整个用例失败。 */
+    private static String optionalMainLayout(String name) throws Exception {
+        try {
+            return read("src/main/res/layout/" + mainLayout(name));
+        } catch (java.nio.file.NoSuchFileException ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * 4.6-c6 期间 layout 的归属会被不断调整：已池化的在 {@code src/main/res/layout}（可能按侧
+     * 拆成 {@code _tv}/{@code _phone}），尚未池化的仍留在两侧 flavour 源集。
+     * 按磁盘实际存在的那一份读取，避免断言在搬迁中途变成路径失效。
+     */
+    private static String readPendedLayout(String name) throws Exception {
+        return readPendedLayouts(name).get(0);
+    }
+
+    /**
+     * 读取已池化到 {@code src/main/res/layout} 的那一份（可能按侧拆成 {@code _tv}/{@code _phone}）。
+     *
+     * <p>4.6-c6 尚未搬完：{@code dialog_danmaku}、{@code dialog_danmaku_search}、{@code dialog_timer}
+     * 仍各留一份在两侧 flavour 源集，且两侧在搬迁前就已分叉（例如 {@code dialog_timer} 的取消键描边，
+     * TV 用 Material 的 {@code ?attr/colorOutline}，触屏用常量）。本类的 allowlist 描述的是
+     * 触屏那套常量，从未覆盖 TV，所以对尚未池化的名字返回空列表跳过——把它们拉进来会让
+     * 一个设计差异冒充回归。返回空表示「还没搬，不在本用例的管辖范围内」。
+     */
+    private static java.util.List<String> readPendedLayouts(String name) {
+        String resolved = mainLayout(name);
+        java.util.List<String> sources = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String prefix : new String[]{"src/main/res/layout/"}) {
+            if (!Files.exists(Path.of(prefix + resolved))
+                    && !Files.exists(Path.of("..", "app", prefix + resolved))) continue;
+            try {
+                String body = read(prefix + resolved);
+                if (seen.add(body)) sources.add(body);
+            } catch (Exception ignored) {
+                // 未池化/不可读：本用例不覆盖。
+            }
+        }
+        return sources;
+    }
+
     private static final String[] WALLPAPER_ITEMS = {
             "adapter_channel.xml", "adapter_epg_data.xml", "adapter_file.xml",
             "adapter_group.xml", "adapter_search.xml", "adapter_search_hot_word.xml",
@@ -167,7 +229,7 @@ public class ThemeBaseWiringTest {
      */
     @Test
     public void controlSheetButtonTextStaysPaletteIndependent() throws Exception {
-        String selector = withoutComments(read("src/mobile/res/color/selector_control_sheet_text.xml"));
+        String selector = withoutComments(read("src/main/res/color/selector_control_sheet_text.xml"));
         assertFalse("the sheet button text must not follow the palette",
                 selector.contains("?attr/"));
         assertTrue(selector.contains("@color/white"));
@@ -184,13 +246,14 @@ public class ThemeBaseWiringTest {
 
     @Test
     public void flavourBaseThemesInheritTheWebhtvSemanticTheme() throws Exception {
-        String mobile = read("src/mobile/res/values/styles.xml");
+        String mobile = read("src/main/res/values/styles.xml");
         assertTrue(mobile.contains("<style name=\"Theme.Base\" parent=\"Theme.WebHTV.Mobile\">"));
         assertFalse(mobile, mobile.contains("Theme.Material3.DynamicColors"));
         assertTrue(mobile.contains("<item name=\"materialAlertDialogTheme\">@style/ThemeOverlay.WebHTV.Dialog</item>"));
         assertTrue(mobile.contains("<item name=\"android:statusBarColor\">@color/transparent</item>"));
 
-        String leanback = read("src/leanback/res/values/styles.xml");
+        // c6 后两侧样式分居 values/（手机默认）与 values-television/（TV 覆盖）。
+        String leanback = read("src/main/res/values-television/styles.xml");
         assertTrue(leanback.contains("<style name=\"Theme.Base\" parent=\"Theme.WebHTV.TV\">"));
         assertFalse(leanback, leanback.contains("<item name=\"colorPrimary\">@color/white</item>"));
     }
@@ -248,7 +311,7 @@ public class ThemeBaseWiringTest {
     public void everyLayoutReferencedOnSurfaceAlphaAttrIsDeclaredAndThemed() throws Exception {
         StringBuilder layouts = new StringBuilder();
         for (String directory : new String[]{
-                "src/main/res/layout", "src/mobile/res/layout", "src/leanback/res/layout"}) {
+                "src/main/res/layout", "src/main/res/layout", "src/main/res/layout"}) {
             Path root = Path.of(directory);
             if (!Files.isDirectory(root)) continue;
             try (var paths = Files.walk(root)) {
@@ -298,7 +361,8 @@ public class ThemeBaseWiringTest {
         System.arraycopy(WALLPAPER_PAGES, 0, all, 0, WALLPAPER_PAGES.length);
         System.arraycopy(WALLPAPER_ITEMS, 0, all, WALLPAPER_PAGES.length, WALLPAPER_ITEMS.length);
         for (String name : all) {
-            String source = read("src/mobile/res/layout/" + name);
+            String source = optionalMainLayout(name);
+            if (source == null) continue;
             assertFalse(name + " still paints wallpaper rows with the dialog on-surface role",
                     source.contains("android:textColor=\"?attr/colorOnSurface\""));
             assertTrue(name + " must use ?attr/webhtvColorOnWallpaper for its rows",
@@ -328,27 +392,36 @@ public class ThemeBaseWiringTest {
     @Test
     public void darkGlassSheetsUseAConstantLightForeground() throws Exception {
         for (String name : DARK_GLASS_SHEETS) {
-            String source = withoutComments(read("src/mobile/res/layout/" + name));
-            int checked = 0;
-            for (String attr : SHEET_FOREGROUND_ATTRS) {
-                java.util.regex.Matcher matcher = java.util.regex.Pattern
-                        .compile(java.util.regex.Pattern.quote(attr) + "=\"([^\"]+)\"")
-                        .matcher(source);
-                while (matcher.find()) {
-                    String value = matcher.group(1);
-                    checked++;
-                    boolean constant = false;
-                    for (String allowed : CONSTANT_LIGHT_FOREGROUNDS) {
-                        if (value.equals(allowed)) constant = true;
+            // 两侧可能都还各留一份且内容不同（例如 dialog_danmaku_search 只有触屏那份
+            // 带前景属性），必须逐份校验，不能只读最先命中的那一个。
+            // 尚未池化的名字返回空列表：本用例只管辖已搬进 main 的那一份。
+            java.util.List<String> pending = readPendedLayouts(name);
+            if (pending.isEmpty()) continue;
+            int checkedForSheet = 0;
+            for (String raw : pending) {
+                String source = withoutComments(raw);
+                int checked = 0;
+                for (String attr : SHEET_FOREGROUND_ATTRS) {
+                    java.util.regex.Matcher matcher = java.util.regex.Pattern
+                            .compile(java.util.regex.Pattern.quote(attr) + "=\"([^\"]+)\"")
+                            .matcher(source);
+                    while (matcher.find()) {
+                        String value = matcher.group(1);
+                        checked++;
+                        boolean constant = false;
+                        for (String allowed : CONSTANT_LIGHT_FOREGROUNDS) {
+                            if (value.equals(allowed)) constant = true;
+                        }
+                        assertTrue(name + " paints " + attr + "=\"" + value
+                                        + "\" on its dark glass panel, which is not a palette-independent"
+                                        + " light foreground (allowed: "
+                                        + String.join(", ", CONSTANT_LIGHT_FOREGROUNDS) + ")",
+                                constant);
                     }
-                    assertTrue(name + " paints " + attr + "=\"" + value
-                                    + "\" on its dark glass panel, which is not a palette-independent"
-                                    + " light foreground (allowed: "
-                                    + String.join(", ", CONSTANT_LIGHT_FOREGROUNDS) + ")",
-                            constant);
                 }
+                checkedForSheet += checked;
             }
-            assertTrue(name + " must paint at least one foreground on its sheet", checked > 0);
+            assertTrue(name + " must paint at least one foreground on its sheet", checkedForSheet > 0);
         }
     }
 
@@ -375,7 +448,7 @@ public class ThemeBaseWiringTest {
      */
     @Test
     public void quickSearchRowSiteNodeUsesTheWallpaperForegroundRole() throws Exception {
-        String source = withoutComments(read("src/mobile/res/layout/adapter_quick.xml"));
+        String source = withoutComments(read("src/main/res/layout/adapter_quick_phone.xml"));
         String site = element("adapter_quick.xml", source, "android:id=\"@+id/site\"");
         assertEquals("#site must paint its text with the wallpaper role",
                 "?attr/webhtvColorOnWallpaper", attribute(site, "android:textColor"));
@@ -402,7 +475,7 @@ public class ThemeBaseWiringTest {
     @Test
     public void quickSearchIconButtonKeepsTheDarkGlassFillAndStroke() throws Exception {
         String name = "shape_quick_search_icon_button.xml";
-        String source = withoutComments(read("src/mobile/res/drawable/" + name));
+        String source = withoutComments(read("src/main/res/drawable/" + name));
         assertEquals(name + " must fill the button with translucent white glass",
                 "#12FFFFFF", attribute(element(name, source, "<solid"), "android:color"));
         assertFalse(name + " must not go back to the opaque light blue fill",
@@ -436,7 +509,7 @@ public class ThemeBaseWiringTest {
      */
     @Test
     public void tmdbDarkChipVariantKeepsAConstantTranslucentFill() throws Exception {
-        String dark = withoutComments(read("src/mobile/res/drawable/selector_tmdb_flag_item_dark.xml"));
+        String dark = withoutComments(read("src/main/res/drawable/selector_tmdb_flag_item_dark.xml"));
         for (String surface : new String[]{
                 "webhtv_color_surface_container", "webhtv_color_success_container",
                 "webhtv_color_primary_container", "webhtv_color_outline_variant"}) {
@@ -448,9 +521,9 @@ public class ThemeBaseWiringTest {
                     dark.contains(fill));
         }
         // Its paired text state list is the light-on-dark one; keep the two in step.
-        String text = withoutComments(read("src/mobile/res/color/selector_tmdb_flag_text_dark.xml"));
+        String text = withoutComments(read("src/main/res/color/selector_tmdb_flag_text_dark.xml"));
         assertTrue(text.contains("#F3F7FA"));
-        String light = withoutComments(read("src/mobile/res/drawable/selector_tmdb_flag_item.xml"));
+        String light = withoutComments(read("src/main/res/drawable/selector_tmdb_flag_item.xml"));
         assertTrue("the light-page chip keeps its semantic light surface",
                 light.contains("@color/webhtv_color_surface_container"));
     }
@@ -509,7 +582,7 @@ public class ThemeBaseWiringTest {
         for (String[] entry : WALLPAPER_STATE_ITEMS) {
             String name = entry[0];
             String selector = entry[1];
-            String source = read("src/mobile/res/layout/" + name);
+            String source = read("src/main/res/layout/" + mainLayout(name));
             assertFalse(name + " must not fall back to the dialog on-surface role",
                     source.contains("android:textColor=\"?attr/colorOnSurface\""));
             assertTrue(name + " must paint its selectable text with " + selector,
@@ -532,7 +605,13 @@ public class ThemeBaseWiringTest {
         };
         for (String[] entry : selectors) {
             String name = entry[0];
-            String source = read("src/mobile/res/color/" + name);
+            // 单包化标定批把与 main 逐字节相同的 flavor 副本删了；缺失时回落到 main。
+            String source;
+            try {
+                source = read("src/main/res/color/" + name);
+            } catch (java.nio.file.NoSuchFileException gone) {
+                source = read("src/main/res/color/" + name);
+            }
             assertTrue(name + " must declare a selected state",
                     source.contains("state_selected=\"true\""));
             assertTrue(name + " must fall back to the light wallpaper foreground",

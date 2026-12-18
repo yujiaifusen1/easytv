@@ -8,6 +8,7 @@ import java.nio.file.Path;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 /**
  * 详情页出播必须把"用户选中的季-集-版本"作为单一身份传给播放页：
@@ -77,7 +78,7 @@ public class DetailPlaybackHandoffSourceTest {
         String reloaded = method(read(DETAIL), "private void applyReloadedHistorySelection()");
 
         assertTrue("manual selection, inline playback and started inline sessions still block the reload",
-                reloaded.contains("if (playbackSelectionTouched || detailPlayerActive || inlineStarted"));
+                reloaded.contains("if (playbackSelectionTouched || detailPlayerActive || inlineState.started"));
         int flagSelection = reloaded.indexOf("renderFlagSelection();");
         int episodes = reloaded.indexOf("renderEpisodes();");
         assertTrue(flagSelection >= 0);
@@ -92,6 +93,7 @@ public class DetailPlaybackHandoffSourceTest {
                 refresh.contains("if (playbackSelectionTouched || vod == null || vod.getFlags() == null || vod.getFlags().isEmpty()) return;"));
     }
 
+
     private static String method(String source, String signature) {
         int start = source.indexOf(signature);
         assertTrue(signature + " must exist", start >= 0);
@@ -103,6 +105,7 @@ public class DetailPlaybackHandoffSourceTest {
     private static String read(String relative) throws Exception {
         Path path = Path.of(relative);
         if (!Files.exists(path) && relative.startsWith("app/")) path = Path.of(relative.substring(4));
+        if (!Files.exists(path)) path = SourcePaths.resolve(relative);
         return Files.readString(path, StandardCharsets.UTF_8);
     }
 }

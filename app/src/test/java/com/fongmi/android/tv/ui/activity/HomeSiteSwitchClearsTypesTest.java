@@ -7,12 +7,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class HomeSiteSwitchClearsTypesTest {
 
     @Test
     public void siteSwitchClearsOldTypeButtonsBeforeHomeReload() throws Exception {
-        String home = read("app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java");
+        String home = read("app/src/main/java/com/fongmi/android/tv/ui/activity/HomeActivityTv.java");
         String config = read("app/src/main/java/com/fongmi/android/tv/api/config/VodConfig.java");
 
         int setSite = method(home, "public void setSite(Site item)");
@@ -61,9 +62,11 @@ public class HomeSiteSwitchClearsTypesTest {
         return source.indexOf(signature);
     }
 
+
     private static String read(String relative) throws Exception {
         Path path = Path.of(relative);
         if (!Files.exists(path) && relative.startsWith("app/")) path = Path.of(relative.substring(4));
+        if (!Files.exists(path)) path = SourcePaths.resolve(relative);
         return Files.readString(path, StandardCharsets.UTF_8);
     }
 }

@@ -37,8 +37,13 @@ import okhttp3.FormBody;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import com.fongmi.android.tv.karaokescore.KaraokeTrack;
 
 public class KaraokeTrackRepository {
+
+    static {
+        com.fongmi.android.tv.cache.CacheCleanupManager.onClear("karaoke", KaraokeTrackRepository::clearCache);
+    }
 
     static final long MAX_REMOTE_BYTES = 512L * 1024L;
     private static final long MAX_SIDECAR_BYTES = 512L * 1024L;

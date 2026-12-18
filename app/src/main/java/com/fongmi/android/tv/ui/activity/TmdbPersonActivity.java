@@ -46,6 +46,7 @@ import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.databinding.ActivityTmdbPersonBinding;
 import com.fongmi.android.tv.service.TmdbService;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.core.setting.SettingValues;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.ui.adapter.TmdbPersonPhotoAdapter;
@@ -58,6 +59,7 @@ import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Task;
 import com.fongmi.android.tv.utils.TmdbImageSaver;
 import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
 import com.google.android.material.button.MaterialButton;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -137,7 +139,7 @@ public class TmdbPersonActivity extends BaseActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (Util.isLeanback() && binding != null && event != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+        if (DeviceModePolicy.current().isTv() && binding != null && event != null && event.getAction() == KeyEvent.ACTION_DOWN) {
             View focus = getCurrentFocus();
             if (focus != null && isFocusInside(binding.filterGroup, focus)) {
                 if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) return moveFilterFocus(focus, true);
@@ -740,7 +742,7 @@ public class TmdbPersonActivity extends BaseActivity {
     }
 
     private View createPhotoActions(Dialog dialog, ImageView image, ProgressBar progress, List<String> photos, int[] current, int[] request) {
-        if (Util.isLeanback()) return createPhotoRemoteActions(dialog, image, progress, photos, current, request);
+        if (DeviceModePolicy.current().isTv()) return createPhotoRemoteActions(dialog, image, progress, photos, current, request);
         FrameLayout actions = new FrameLayout(this);
         actions.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -943,7 +945,7 @@ public class TmdbPersonActivity extends BaseActivity {
     }
 
     private static int normalizeDetailMode(int mode) {
-        return Setting.isTmdbMode(mode) ? mode : Setting.DETAIL_OPEN_ENHANCED;
+        return Setting.isTmdbMode(mode) ? mode : SettingValues.DETAIL_OPEN_ENHANCED;
     }
 
     private record FilterButton(String key, MaterialButton button, int count) {

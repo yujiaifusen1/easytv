@@ -25,8 +25,13 @@ public class CatWebWiringTest {
         int open = source.indexOf("static void open(String url)");
         assertTrue("CatWebview 必须有 open", open >= 0);
 
-        int inApp = source.indexOf("CatWebActivity.intent(", open);
+        // 内嵌页的 Intent 由 ui 侧注册进来（server -> ui 曾是一对双向包依赖），
+        // 断言改为"主路径取注入的 Intent + ui 侧确实注册了 CatWebActivity::intent"。
+        int inApp = source.indexOf("ApkPushUi.webPageIntent(", open);
         assertTrue("必须优先用内嵌 CatWebActivity 打开", inApp > open);
+        String catWebActivity = read("com/fongmi/android/tv/ui/web/CatWebActivity.java");
+        assertTrue("内嵌页 Intent 必须由 ui 侧注册",
+                catWebActivity.contains("ApkPushUi.installWebPageIntent(CatWebActivity::intent)"));
 
         int actionView = source.indexOf("Intent.ACTION_VIEW");
         assertTrue("ACTION_VIEW 只该出现在兜底路径里，不能是主路径",
@@ -239,7 +244,7 @@ public class CatWebWiringTest {
         int nextMethod = source.indexOf("private void addRatingChip(String key", method);
         String body = method >= 0 && nextMethod > method ? source.substring(method, nextMethod) : "";
 
-        assertTrue("TMDB 外链必须区分 TV 场景", method >= 0 && body.contains("Util.isLeanback()"));
+        assertTrue("TMDB 外链必须区分 TV 场景", method >= 0 && body.contains("DeviceModePolicy.current().isTv()"));
         assertTrue("TV 端必须先弹打开方式选择", body.contains("ChoiceDialog.showSingle(")
                 && body.contains("detail_external_open_builtin")
                 && body.contains("detail_external_open_external"));
@@ -314,7 +319,11 @@ public class CatWebWiringTest {
         String action = read("com/fongmi/android/tv/api/CatAction.java");
         int open = action.indexOf("public static boolean openWebsite(");
         assertTrue("CatAction 必须提供点击即开页的入口", open >= 0);
-        assertTrue("命中要直接开网页", action.indexOf("CatWebview.open(", open) > open);
+        // 打开网页的具体实现由 server 侧注册进来（api -> server 曾是一对双向包依赖），
+        // 断言从"直接调用 CatWebview.open"改为"经由注入的开页器，且注册点确实存在"。
+        assertTrue("命中要直接开网页", action.indexOf("websiteOpener.accept(url)", open) > open);
+        String catWebview = read("com/fongmi/android/tv/server/process/CatWebview.java");
+        assertTrue("开页器必须由 server 侧注册", catWebview.contains("CatAction.onWebsiteOpen(CatWebview::open)"));
         // 走 detail 让 bundle dispatch 会被详情缓存吃掉：命中缓存时压根不调 spider，消息永不再发
         assertTrue("不得靠调 detail 让 bundle 去 dispatch，那条路会被详情缓存吃掉",
                 !action.contains("detailContent("));
@@ -431,8 +440,10 @@ public class CatWebWiringTest {
         return text(mainJava().resolve(path(relative)));
     }
 
+    /** 按侧读源码；c6 后 flavour 目录并入 main，同名类带 Tv/Phone 后缀。 */
     private static String readFlavor(String flavor, String relative) throws IOException {
-        return text(srcRoot().resolve(Paths.get(flavor, "java")).resolve(path(relative)));
+        return text(com.fongmi.android.tv.testutil.SourcePaths.resolveForSide(
+                "src/main/java/" + relative.replace('\\', '/'), flavor));
     }
 
     private static Path path(String relative) {

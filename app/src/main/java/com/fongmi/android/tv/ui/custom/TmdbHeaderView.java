@@ -18,11 +18,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
-import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.bean.TmdbItem;
 import com.fongmi.android.tv.bean.TmdbVideo;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.core.setting.SettingValues;
 import com.fongmi.android.tv.service.OmdbService;
 import com.fongmi.android.tv.service.PersonalRecommendationService;
 import com.fongmi.android.tv.ui.adapter.TmdbCastAdapter;
@@ -36,6 +36,7 @@ import com.fongmi.android.tv.utils.ImgUtil;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Task;
 import com.fongmi.android.tv.utils.TmdbImageSelector;
+import com.fongmi.android.tv.core.AppContext;
 import com.google.android.flexbox.FlexboxLayout;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
@@ -63,7 +64,6 @@ public class TmdbHeaderView {
 
     private static final int OMDB_FULL_RATING_TEXT_MAX_LENGTH = 14;
     private static final int COLOR_NATIVE_BACKGROUND = 0xFF0F141A;
-    private static final int COLOR_CINEMA_BACKGROUND = 0xFF0F141A;
     private static final int COLOR_PROFILE_BACKGROUND = 0xFFEAF5F1;
     private static final int COLOR_FUSION_BACKDROP_TEXT = 0xFFFFFFFF;
     private static final int COLOR_FUSION_BACKDROP_TEXT_SECONDARY = 0xE6FFFFFF;
@@ -203,7 +203,7 @@ public class TmdbHeaderView {
 
     public static int getThemeBackgroundColor() {
         if (Setting.isTmdbCinemaStyle()) {
-            boolean systemNight = (App.get().getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            boolean systemNight = (AppContext.current().context().getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             return TmdbCinemaTheme.palette(TmdbCinemaTheme.resolveLight(Setting.getTmdbDetailTheme(), systemNight)).background();
         }
         return Setting.isTmdbNativeStyle() ? COLOR_NATIVE_BACKGROUND : COLOR_PROFILE_BACKGROUND;
@@ -431,7 +431,6 @@ public class TmdbHeaderView {
     public void show() {
         if (headerRoot != null) headerRoot.setVisibility(View.VISIBLE);
     }
-
 
     public void refreshRecommendations() {
         if (boundAdapter == null || headerRoot == null || recommendationAdapter == null) return;
@@ -690,7 +689,6 @@ public class TmdbHeaderView {
         java.util.List<String> photos = photoAdapter.getItems();
         com.fongmi.android.tv.ui.dialog.PhotoViewerDialog.show(activity, photos, position, null);
     }
-
 
     private void onPosterClick(String url, int position) {
         if (TextUtils.isEmpty(url)) return;
@@ -1265,99 +1263,10 @@ public class TmdbHeaderView {
      * 仅当配置了 OMDB API Key、能拿到 IMDb ID 且 OMDB 返回有效数据时显示，
      * 否则隐藏整个区域。展示 IMDb 评分（含投票数）、烂番茄、Metacritic 等多来源评分。
      */
-    private void setupOmdbRatings(TmdbUIAdapter adapter) {
-        com.google.android.material.textview.MaterialTextView label = headerRoot.findViewById(R.id.tmdbOmdbRatingsLabel);
-        View scroll = headerRoot.findViewById(R.id.tmdbOmdbRatingsScroll);
-        ViewGroup container = headerRoot.findViewById(R.id.tmdbOmdbRatings);
-        label.setVisibility(View.GONE);
-        scroll.setVisibility(View.GONE);
-        container.removeAllViews();
-        container.setTag(null);
-
-        JsonObject detail = adapter.getTmdbDetail();
-        if (detail == null) {
-            android.util.Log.d("TmdbHeaderView", "OMDB 评分跳过：detail 为空");
-            return;
-        }
-
-        // 取 IMDb ID
-        JsonObject externalIds = detail.has("external_ids") && !detail.get("external_ids").isJsonNull()
-                ? detail.getAsJsonObject("external_ids") : null;
-        if (externalIds == null || !externalIds.has("imdb_id") || externalIds.get("imdb_id").isJsonNull()) {
-            android.util.Log.d("TmdbHeaderView", "OMDB 评分跳过：无 external_ids/imdb_id，detail keys=" + detail.keySet());
-            return;
-        }
-        String imdbId = externalIds.get("imdb_id").getAsString();
-        if (TextUtils.isEmpty(imdbId)) {
-            android.util.Log.d("TmdbHeaderView", "OMDB 评分跳过：imdb_id 为空");
-            return;
-        }
-
-        // 必须配置 OMDB API Key
-        com.fongmi.android.tv.bean.TmdbConfig tmdbConfig = com.fongmi.android.tv.bean.TmdbConfig.objectFrom(com.fongmi.android.tv.setting.Setting.getTmdbConfig());
-        String omdbApiKey = tmdbConfig.getOmdbApiKey();
-        if (TextUtils.isEmpty(omdbApiKey)) {
-            android.util.Log.d("TmdbHeaderView", "OMDB 评分跳过：未配置 OMDB API Key");
-            return;
-        }
-
-        String cacheKey = omdbRatingCacheKey(imdbId, omdbApiKey);
-        java.util.List<String[]> cachedChips = getCachedOmdbRatingChips(cacheKey);
-        if (cachedChips != null) {
-            renderSourceRatingChips(label, scroll, container, cachedChips);
-            return;
-        }
-
-        container.setTag(cacheKey);
-        android.util.Log.d("TmdbHeaderView", "OMDB 评分开始请求，imdbId=" + imdbId);
-        fetchOmdbRatings(imdbId, omdbApiKey, cacheKey, label, scroll, container);
-    }
 
     /**
      * 异步请求 OMDB 并渲染多来源评分。匹配不到数据时保持隐藏。
      */
-    private void fetchOmdbRatings(String imdbId, String omdbApiKey, String cacheKey, com.google.android.material.textview.MaterialTextView label, View scroll, ViewGroup container) {
-        backgroundTasks.submit(() -> {
-            try {
-                JsonObject jsonObj = OmdbService.fetch(imdbId, omdbApiKey);
-                if (jsonObj == null) {
-                    android.util.Log.w("TmdbHeaderView", "OMDB 请求失败");
-                    return;
-                }
-                if (jsonObj.has("Response") && "False".equals(jsonObj.get("Response").getAsString())) {
-                    android.util.Log.w("TmdbHeaderView", "OMDB 返回 Response=False");
-                    return;
-                }
-
-                final java.util.List<String[]> chips = buildRatingChips(jsonObj);
-                putCachedOmdbRatingChips(cacheKey, chips);
-                android.util.Log.d("TmdbHeaderView", "OMDB 评分卡片数=" + chips.size());
-                if (chips.isEmpty()) return;
-
-                activity.runOnUiThread(() -> {
-                    if (headerRoot == null) return;
-                    if (!(container.getTag() instanceof String) || !cacheKey.equals(container.getTag())) return;
-                    renderSourceRatingChips(label, scroll, container, chips);
-                });
-            } catch (Exception e) {
-                android.util.Log.w("TmdbHeaderView", "获取 OMDB 评分失败: " + e.getMessage());
-            }
-        });
-    }
-
-    private void renderSourceRatingChips(com.google.android.material.textview.MaterialTextView label, View scroll, ViewGroup container, java.util.List<String[]> chips) {
-        container.removeAllViews();
-        if (chips == null || chips.isEmpty()) {
-            label.setVisibility(View.GONE);
-            scroll.setVisibility(View.GONE);
-            return;
-        }
-        for (String[] chip : chips) {
-            container.addView(createSourceRatingChip(chip[0], chip[1], chip[2]));
-        }
-        label.setVisibility(View.VISIBLE);
-        scroll.setVisibility(View.VISIBLE);
-    }
 
     private String omdbRatingCacheKey(String imdbId, String omdbApiKey) {
         return imdbId + "|" + omdbApiKey;
@@ -1578,9 +1487,9 @@ public class TmdbHeaderView {
             applyFusionTheme(style);
             return;
         }
-        boolean cinema = style == Setting.DETAIL_STYLE_CINEMA;
-        boolean light = cinema ? resolveLightTheme() : style == Setting.DETAIL_STYLE_PROFILE;
-        boolean dark = style == Setting.DETAIL_STYLE_NATIVE || (cinema && !light);
+        boolean cinema = style == SettingValues.DETAIL_STYLE_CINEMA;
+        boolean light = cinema ? resolveLightTheme() : style == SettingValues.DETAIL_STYLE_PROFILE;
+        boolean dark = style == SettingValues.DETAIL_STYLE_NATIVE || (cinema && !light);
         setCinemaRows(cinema, cinema, light);
         int background = cinema ? TmdbCinemaTheme.palette(light).background() : dark ? COLOR_NATIVE_BACKGROUND : COLOR_PROFILE_BACKGROUND;
         int primary = dark ? 0xFFFFFFFF : 0xFF15222B;
@@ -1620,7 +1529,7 @@ public class TmdbHeaderView {
         updateFusionRatingsVisibility();
         moveActionsForFusion();
 
-        boolean cinema = style == Setting.DETAIL_STYLE_CINEMA;
+        boolean cinema = style == SettingValues.DETAIL_STYLE_CINEMA;
         boolean light = cinema ? resolveLightTheme() : !isDarkDetailTheme();
         boolean dark = !light;
         int panel = dark ? 0xC914171C : 0xAFFFFFFF;
@@ -1662,7 +1571,7 @@ public class TmdbHeaderView {
         if (powered != null) styleFusionBackdropText(powered, COLOR_FUSION_BACKDROP_WATERMARK);
         styleRatingChipContainer(headerRoot.findViewById(R.id.tmdbRatingsContainer));
         styleRatingChipContainer(headerRoot.findViewById(R.id.tmdbOmdbRatings));
-        tintActions(dark ? Setting.DETAIL_STYLE_CINEMA : Setting.DETAIL_STYLE_PROFILE);
+        tintActions(dark ? SettingValues.DETAIL_STYLE_CINEMA : SettingValues.DETAIL_STYLE_PROFILE);
     }
 
     private void styleFusionSource(int titleColor, int mutedColor) {
@@ -2011,8 +1920,8 @@ public class TmdbHeaderView {
 
     private boolean isLightDetailChrome() {
         int style = Setting.getTmdbDetailStyle();
-        if (style == Setting.DETAIL_STYLE_CINEMA) return resolveLightTheme();
-        return style == Setting.DETAIL_STYLE_PROFILE && !Setting.isFusionDetailPage();
+        if (style == SettingValues.DETAIL_STYLE_CINEMA) return resolveLightTheme();
+        return style == SettingValues.DETAIL_STYLE_PROFILE && !Setting.isFusionDetailPage();
     }
 
     private void setTopMargin(int id, int topDp) {
@@ -2078,19 +1987,19 @@ public class TmdbHeaderView {
             return;
         }
         if (Setting.isFusionDetailPage()) {
-            boolean dark = style == Setting.DETAIL_STYLE_CINEMA;
+            boolean dark = style == SettingValues.DETAIL_STYLE_CINEMA;
             button.setTextColor(0xFFFFFFFF);
             button.setStrokeColor(ColorStateList.valueOf(dark ? 0x66FFFFFF : 0x55FFFFFF));
             button.setBackgroundTintList(ColorStateList.valueOf(dark ? 0xB314171C : 0xCC2B3036));
             return;
         }
-        if (style == Setting.DETAIL_STYLE_NATIVE) {
+        if (style == SettingValues.DETAIL_STYLE_NATIVE) {
             button.setTextColor(ContextCompat.getColor(activity, R.color.tmdb_action_button_text));
             button.setStrokeColor(ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.tmdb_action_button_stroke)));
             button.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.tmdb_action_button_bg)));
             return;
         }
-        boolean cinema = style == Setting.DETAIL_STYLE_CINEMA;
+        boolean cinema = style == SettingValues.DETAIL_STYLE_CINEMA;
         if (cinema && resolveLightTheme()) {
             TmdbCinemaTheme.Palette palette = TmdbCinemaTheme.palette(true);
             button.setTextColor(palette.primary());
@@ -2515,7 +2424,7 @@ public class TmdbHeaderView {
         styleFusionAiReason(true);
         styleFusionExternalLinks(true);
         styleBackdropSurfaceRatingChips();
-        tintActions(Setting.DETAIL_STYLE_CINEMA);
+        tintActions(SettingValues.DETAIL_STYLE_CINEMA);
         styleTmdbPlaybackControls(COLOR_FUSION_BACKDROP_TEXT);
         TextView powered = findPoweredBy();
         if (powered != null) styleFusionBackdropText(powered, COLOR_FUSION_BACKDROP_WATERMARK);

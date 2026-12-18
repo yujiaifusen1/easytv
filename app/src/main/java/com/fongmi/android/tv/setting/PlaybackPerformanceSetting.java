@@ -114,22 +114,6 @@ public class PlaybackPerformanceSetting {
         applyAuto();
     }
 
-    private static void applyRecommendedProfile(int kernel) {
-        KernelPerformanceSetting.applyPreset(kernel, PROFILE_RECOMMENDED);
-        if (kernel == PlayerSetting.EXO) {
-            putRecommendedFlags();
-            ExoPerformanceSetting.applyRecommended();
-            Prefers.put("render", PlayerSetting.RENDER_SURFACE);
-            Prefers.put("tunnel", false);
-            Prefers.put("exo_4k_compat", true);
-        } else if (kernel == PlayerSetting.MPV) {
-            MpvPerformanceSetting.applyRecommended();
-            put(KEY_MPV_DV7_HANDLING, DV7_HANDLING_P81);
-        } else {
-            IjkPerformanceSetting.applyRecommended();
-        }
-    }
-
     private static void applyAutoProfile(int kernel) {
         KernelPerformanceSetting.applyPreset(kernel, PROFILE_AUTO);
         if (kernel == PlayerSetting.EXO) {
@@ -244,14 +228,6 @@ public class PlaybackPerformanceSetting {
         return false;
     }
 
-    public static synchronized boolean rollbackRecommendedMerge() {
-        return false;
-    }
-
-    public static synchronized boolean enableRecommendedMerge() {
-        return true;
-    }
-
     public static boolean isAuto() {
         return isAuto(PlayerSetting.getPlayer());
     }
@@ -302,10 +278,6 @@ public class PlaybackPerformanceSetting {
         return Prefers.getBoolean(KEY_HIGH_BUFFER, true);
     }
 
-    public static void putHighBufferEnabled(boolean value) {
-        putCustom(KEY_HIGH_BUFFER, value, PlaybackPerformanceCatalog.BUFFER_TIME);
-    }
-
     public static boolean isBandwidthMeterEnabled() {
         ensureInitialized();
         return Prefers.getBoolean(KEY_BANDWIDTH_METER, true);
@@ -327,10 +299,6 @@ public class PlaybackPerformanceSetting {
     public static boolean isCodecAsyncQueueingEnabled() {
         ensureInitialized();
         return Prefers.getBoolean(KEY_CODEC_ASYNC_QUEUEING, true);
-    }
-
-    public static void putCodecAsyncQueueingEnabled(boolean value) {
-        putCustom(KEY_CODEC_ASYNC_QUEUEING, value, PlaybackPerformanceCatalog.CODEC_ASYNC);
     }
 
     public static boolean isVideoDurationProgressEnabled() {
@@ -402,14 +370,6 @@ public class PlaybackPerformanceSetting {
             return getMpvDv7HandlingMode() == DV7_HANDLING_HDR10;
         }
         return getDv7HandlingMode() == DV7_HANDLING_HDR10;
-    }
-
-    public static void putDv7Hdr10FallbackEnabled(boolean value) {
-        if (PlayerSetting.getPlayer() == PlayerSetting.MPV) {
-            putMpvDv7HandlingMode(value ? DV7_HANDLING_HDR10 : DV7_HANDLING_P81);
-        } else {
-            putDv7HandlingMode(value ? DV7_HANDLING_HDR10 : DV7_HANDLING_P81);
-        }
     }
 
     public static int getDv7HandlingMode() {
@@ -799,59 +759,6 @@ public class PlaybackPerformanceSetting {
         return normalized != PROFILE_AUTO || !overridden;
     }
 
-    private static synchronized void migrateRecommendedProfileMerge() {
-        PlaybackProfileMergePolicy.Resolution resolution =
-                profileMergeResolution();
-        PlaybackProfileMergePolicy.State state = resolution.state();
-        int[] kernels = {
-                PlayerSetting.EXO, PlayerSetting.MPV, PlayerSetting.IJK};
-        boolean[] migrate = new boolean[kernels.length];
-        boolean profileChanged = false;
-        if (resolution.mergeEnabled()) {
-            for (int index = 0; index < kernels.length; index++) {
-                int rawProfile = rawProfile(kernels[index]);
-                migrate[index] = PlaybackProfileMergePolicy.shouldMigrate(
-                        rawProfile, true);
-                if (!migrate[index]) continue;
-                state = state.withMigrated(mergeSlot(kernels[index]));
-                profileChanged = true;
-            }
-        }
-        int globalProfile = rawGlobalProfile();
-        boolean migrateGlobal = resolution.mergeEnabled()
-                && PlaybackProfileMergePolicy.shouldMigrate(
-                globalProfile, true);
-        if ((resolution.writeBack() || profileChanged)
-                && !writeProfileMergeState(state)) {
-            return;
-        }
-        if (!resolution.mergeEnabled()) {
-            if (resolution.sourceValid()
-                    && state.rolledBack()
-                    && state.migratedMask() != 0) {
-                completeRecommendedProfileRollback(state);
-            }
-            return;
-        }
-        for (int index = 0; index < kernels.length; index++) {
-            if (!migrate[index]) continue;
-            try {
-                applyAutoProfile(kernels[index]);
-                Prefers.put(profileKey(kernels[index]), PROFILE_AUTO);
-            } catch (Throwable ignored) {
-            }
-        }
-        if (migrateGlobal) {
-            try {
-                Prefers.put(KEY_PROFILE, PROFILE_AUTO);
-            } catch (Throwable ignored) {
-            }
-        }
-        if (PlaybackProfileAbSetting.isEnrolled()) {
-            PlaybackProfileAbSetting.putEnrolled(false);
-        }
-    }
-
     private static synchronized void migrateAutoLightProfiles() {
         if (Prefers.getBoolean(KEY_PROFILE_AUTO_LIGHT_MIGRATED)) return;
         try {
@@ -877,42 +784,6 @@ public class PlaybackPerformanceSetting {
         }
     }
 
-    private static void completeRecommendedProfileRollback(
-            PlaybackProfileMergePolicy.State state) {
-        PlaybackProfileMergePolicy.State pending = state;
-        for (int kernel : new int[]{
-                PlayerSetting.EXO, PlayerSetting.MPV, PlayerSetting.IJK}) {
-            PlaybackProfileMergePolicy.Slot slot = mergeSlot(kernel);
-            if (!pending.wasMigrated(slot)) continue;
-            int rawProfile = rawProfile(kernel);
-            if (PlaybackProfileMergePolicy.shouldRestore(
-                    pending, slot, rawProfile)) {
-                try {
-                    applyRecommendedProfile(kernel);
-                    Prefers.put(profileKey(kernel), PROFILE_RECOMMENDED);
-                    rawProfile = PROFILE_RECOMMENDED;
-                } catch (Throwable ignored) {
-                    continue;
-                }
-            }
-            if (kernel == PlayerSetting.getPlayer()) {
-                try {
-                    Prefers.put(KEY_PROFILE, rawProfile);
-                } catch (Throwable ignored) {
-                    continue;
-                }
-            }
-            PlaybackProfileMergePolicy.State completed =
-                    pending.withoutMigrated(slot);
-            if (!writeProfileMergeState(completed)) return;
-            pending = completed;
-        }
-        try {
-            Prefers.put(KEY_PROFILE, rawProfile(PlayerSetting.getPlayer()));
-        } catch (Throwable ignored) {
-        }
-    }
-
     private static PlaybackProfileMergePolicy.Resolution
     profileMergeResolution() {
         Map<String, ?> values;
@@ -928,25 +799,6 @@ public class PlaybackPerformanceSetting {
                         values.get(KEY_PROFILE_MERGE_SCHEMA),
                         values.get(KEY_PROFILE_MERGE_ROLLED_BACK),
                         values.get(KEY_PROFILE_MERGE_MIGRATED_MASK)));
-    }
-
-    private static boolean writeProfileMergeState(
-            PlaybackProfileMergePolicy.State state) {
-        PlaybackProfileMergePolicy.State safe = state == null
-                ? PlaybackProfileMergePolicy.State.legacyRollback() : state;
-        try {
-            SharedPreferences.Editor editor = Prefers.getPrefers().edit();
-            editor.putInt(KEY_PROFILE_MERGE_SCHEMA,
-                    PlaybackProfileMergePolicy.CURRENT_SCHEMA_VERSION);
-            editor.putBoolean(KEY_PROFILE_MERGE_ROLLED_BACK,
-                    safe.rolledBack());
-            editor.putInt(KEY_PROFILE_MERGE_MIGRATED_MASK,
-                    safe.migratedMask());
-            editor.apply();
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
     }
 
     private static int rawProfile(int kernel) {
@@ -980,14 +832,6 @@ public class PlaybackPerformanceSetting {
         } catch (Throwable ignored) {
             return clampProfile(fallback);
         }
-    }
-
-    private static PlaybackProfileMergePolicy.Slot mergeSlot(int kernel) {
-        return switch (PlayerSetting.sanitizePlayer(kernel)) {
-            case PlayerSetting.MPV -> PlaybackProfileMergePolicy.Slot.MPV;
-            case PlayerSetting.IJK -> PlaybackProfileMergePolicy.Slot.IJK;
-            default -> PlaybackProfileMergePolicy.Slot.EXO;
-        };
     }
 
     private static void applyKernelSpecificPreset(int kernel, int profile) {

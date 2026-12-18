@@ -7,7 +7,8 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
 import com.fongmi.android.tv.App;
-import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.core.setting.SettingSource;
+import com.fongmi.android.tv.setting.SettingKeys;
 import com.fongmi.android.tv.api.SiteApi;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.db.AppDatabase;
@@ -26,8 +27,9 @@ import com.fongmi.android.tv.utils.AppCache;
 import com.fongmi.android.tv.utils.ImgUtil;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.Task;
-import com.fongmi.android.tv.utils.Util;
-import com.fongmi.android.tv.web.ext.WebHomeExtensionRegistry;
+import com.fongmi.android.tv.api.webhome.WebHomeExtensionRegistry;
+import com.fongmi.android.tv.device.DeviceModePolicy;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.utils.Json;
 import com.google.gson.JsonElement;
@@ -42,6 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import com.fongmi.android.tv.api.webhome.WebHomeInlineVodStore;
 
 public class HomeWebBridge {
 
@@ -182,7 +185,7 @@ public class HomeWebBridge {
     private String vodHome(JsonObject payload) throws Exception {
         Site site = activeSite(payload);
         Result result = SiteApi.homeContent(site);
-        return WebHomeVodContract.home(site, result, Util.isLeanback(), isLandscape(), suggestedColumns()).toString();
+        return WebHomeVodContract.home(site, result, DeviceModePolicy.current().isTv(), isLandscape(), suggestedColumns()).toString();
     }
 
     private String vodCategory(JsonObject payload) throws Exception {
@@ -193,7 +196,7 @@ public class HomeWebBridge {
         boolean filter = booleanValue(payload, "filter", false);
         HashMap<String, String> extend = extend(payload);
         Result result = SiteApi.categoryContent(site.getKey(), typeId, String.valueOf(page), filter, extend);
-        return WebHomeVodContract.category(site, typeId, page, filter, extend, result, Util.isLeanback(), isLandscape(), suggestedColumns()).toString();
+        return WebHomeVodContract.category(site, typeId, page, filter, extend, result, DeviceModePolicy.current().isTv(), isLandscape(), suggestedColumns()).toString();
     }
 
     private Site activeSite(JsonObject payload) {
@@ -238,11 +241,11 @@ public class HomeWebBridge {
     }
 
     private boolean isLandscape() {
-        return App.get().getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        return AppContext.current().context().getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
     }
 
     private int suggestedColumns() {
-        if (Util.isLeanback()) return 6;
+        if (DeviceModePolicy.current().isTv()) return 6;
         return isLandscape() ? 5 : 3;
     }
 
@@ -466,7 +469,7 @@ public class HomeWebBridge {
     }
 
     private String checkLinks(JsonObject payload) {
-        if (!Setting.isDriveCheck()) throw new IllegalStateException("网盘检测未开启");
+        if (!SettingSource.current().getBoolean(SettingKeys.DRIVE_CHECK, true)) throw new IllegalStateException("网盘检测未开启");
         DriveCheckRequest request = App.gson().fromJson(payload, DriveCheckRequest.class);
         if (request == null || request.getItems().isEmpty()) throw new IllegalArgumentException("items不能为空");
         SpiderDebug.log("webhome", "pan.check count=%s", request.getItems().size());
@@ -538,7 +541,7 @@ public class HomeWebBridge {
         JsonObject object = new JsonObject();
         object.addProperty("id", VodConfig.getCid());
         object.addProperty("desc", VodConfig.getDesc());
-        object.addProperty("driveCheck", Setting.isDriveCheck());
+        object.addProperty("driveCheck", SettingSource.current().getBoolean(SettingKeys.DRIVE_CHECK, true));
         object.addProperty("globalTheme", controller.isGlobalTheme());
         if (!controller.isGlobalTheme()) object.addProperty("url", VodConfig.getUrl());
         return object.toString();

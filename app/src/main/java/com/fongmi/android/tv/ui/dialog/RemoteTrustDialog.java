@@ -67,6 +67,7 @@ import com.fongmi.android.tv.utils.PermissionUtil;
 import com.fongmi.android.tv.utils.QRCode;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Task;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.net.OkHttp;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -91,6 +92,10 @@ import okhttp3.FormBody;
 import okhttp3.Request;
 
 public final class RemoteTrustDialog {
+    static {
+        // Registered here so server.process.RemoteTrustSetup does not import this dialog.
+        com.fongmi.android.tv.server.ApkPushUi.installRelaySaved(RemoteTrustDialog::onRelaySetupSaved);
+    }
 
     private static final int PAGE_DEVICES = 0;
     private static final int PAGE_DETAIL = 1;
@@ -758,23 +763,6 @@ public final class RemoteTrustDialog {
         applyServer(activity, binding);
     }
 
-    private static void applyServerIfNeeded(FragmentActivity activity, Binding binding) {
-        if (binding.busy) return;
-        String serverUrl = textOf(binding.server);
-        if (TextUtils.isEmpty(serverUrl)) return;
-        String origin = RemoteTokens.normalizeOrigin(serverUrl);
-        if (TextUtils.isEmpty(origin)) {
-            Notify.show(R.string.remote_trust_server_required);
-            return;
-        }
-        RemoteProfile current = TextUtils.isEmpty(origin) ? null : RemoteStore.getProfileByOrigin(origin);
-        if (current != null && TextUtils.equals(serverUrl.trim(), current.serverUrl) && current.keepOnline && current.enabled == binding.enabled.isChecked()) {
-            if (!binding.autoDetected) detectService(activity, binding, true);
-            return;
-        }
-        applyServer(activity, binding);
-    }
-
     private static void applyServer(FragmentActivity activity, Binding binding) {
         RemoteProfile profile;
         try {
@@ -978,7 +966,7 @@ public final class RemoteTrustDialog {
                 RemoteClient client = new RemoteClient(profile);
                 client.register();
                 ClaimResponse response = client.claim(code, groupToken, alias);
-                if (isLocalClaim(profile, response)) throw new IllegalStateException(App.get().getString(R.string.remote_trust_no_self_add));
+                if (isLocalClaim(profile, response)) throw new IllegalStateException(AppContext.current().context().getString(R.string.remote_trust_no_self_add));
                 RemoteGroup group = RemoteStore.upsertClaimGroup(profile.serverOrigin, response, alias);
                 RemoteProfile updated = RemoteStore.getProfileByOrigin(profile.serverOrigin);
                 if (updated != null) {
@@ -2145,9 +2133,9 @@ public final class RemoteTrustDialog {
     }
 
     private static String typeName(int type) {
-        if (type == 1) return App.get().getString(R.string.remote_trust_config_type_live);
-        if (type == 2) return App.get().getString(R.string.remote_trust_config_type_wall);
-        return App.get().getString(R.string.remote_trust_config_type_vod);
+        if (type == 1) return AppContext.current().context().getString(R.string.remote_trust_config_type_live);
+        if (type == 2) return AppContext.current().context().getString(R.string.remote_trust_config_type_wall);
+        return AppContext.current().context().getString(R.string.remote_trust_config_type_vod);
     }
 
     private static void confirmRemoteSync(FragmentActivity activity, Binding binding) {
@@ -2219,7 +2207,7 @@ public final class RemoteTrustDialog {
     }
 
     private static void postSyncProgress(FragmentActivity activity, Binding binding, RemoteProfile profile, DeviceRow selected, String syncId, JsonObject sync, boolean timeout, boolean busy) {
-        String result = formatSyncProgress(App.get(), selected, sync, timeout);
+        String result = formatSyncProgress(AppContext.current().context(), selected, sync, timeout);
         rememberRemoteSync(profile, selected, syncId, result, syncStep(sync, timeout), busy);
         App.post(() -> {
             if (binding.dialog == null || !binding.dialog.isShowing()) return;
@@ -2233,7 +2221,7 @@ public final class RemoteTrustDialog {
     private static void failRemoteSync(FragmentActivity activity, Binding binding, RemoteProfile profile, DeviceRow selected, Throwable e) {
         JsonObject failed = syncStatus("failed");
         failed.addProperty("message", empty(e.getMessage()));
-        String result = formatSyncProgress(App.get(), selected, failed, false);
+        String result = formatSyncProgress(AppContext.current().context(), selected, failed, false);
         rememberRemoteSync(profile, selected, "", result, syncStep(failed, false), false);
         App.post(() -> {
             setBusy(binding, false);
@@ -2506,7 +2494,7 @@ public final class RemoteTrustDialog {
 
     private static String configItems(JsonArray array) {
         StringBuilder builder = new StringBuilder();
-        builder.append(App.get().getString(R.string.remote_trust_result_config_count, array.size()));
+        builder.append(AppContext.current().context().getString(R.string.remote_trust_result_config_count, array.size()));
         for (int i = 0; i < array.size(); i++) {
             if (!array.get(i).isJsonObject()) continue;
             JsonObject item = array.get(i).getAsJsonObject();
@@ -2520,7 +2508,7 @@ public final class RemoteTrustDialog {
 
     private static String siteItems(JsonArray array) {
         StringBuilder builder = new StringBuilder();
-        builder.append(App.get().getString(R.string.remote_trust_result_site_count, array.size()));
+        builder.append(AppContext.current().context().getString(R.string.remote_trust_result_site_count, array.size()));
         for (int i = 0; i < array.size(); i++) {
             if (!array.get(i).isJsonObject()) continue;
             JsonObject item = array.get(i).getAsJsonObject();
@@ -2608,7 +2596,7 @@ public final class RemoteTrustDialog {
 
     private static String lines(JsonArray array) {
         StringBuilder builder = new StringBuilder();
-        builder.append(App.get().getString(R.string.remote_trust_result_log_lines, array.size())).append('\n');
+        builder.append(AppContext.current().context().getString(R.string.remote_trust_result_log_lines, array.size())).append('\n');
         int start = Math.max(0, array.size() - 120);
         for (int i = start; i < array.size(); i++) {
             if (i > start) builder.append('\n');
@@ -2777,10 +2765,6 @@ public final class RemoteTrustDialog {
 
     private static String deviceTime(RemoteDevice device) {
         return device.lastSeen <= 0 ? "" : " · " + new SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(new Date(device.lastSeen));
-    }
-
-    private static String selfSuffix(Context context, RemoteProfile profile, RemoteDevice device) {
-        return profile != null && TextUtils.equals(profile.deviceId, device.deviceId) ? " · " + context.getString(R.string.remote_trust_self_device) : "";
     }
 
     private static String deviceRole(Context context, RemoteProfile profile, RemoteDevice device) {
@@ -3274,13 +3258,6 @@ public final class RemoteTrustDialog {
         binding.actions.add(button);
     }
 
-    private static View divider(Context context) {
-        View view = new View(context);
-        view.setBackgroundColor(Color.parseColor("#E8EAED"));
-        view.setMinimumHeight(dp(context, 1));
-        return view;
-    }
-
     private static GradientDrawable background(Context context, String color, int stroke, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(Color.parseColor(color));
@@ -3367,15 +3344,8 @@ public final class RemoteTrustDialog {
         return new LinearLayoutCompat.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, heightDp));
     }
 
-    private static LinearLayoutCompat.LayoutParams compactWrap() {
-        LinearLayoutCompat.LayoutParams params = new LinearLayoutCompat.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = 0;
-        params.bottomMargin = 0;
-        return params;
-    }
-
     private static LinearLayoutCompat.LayoutParams topMargin(LinearLayoutCompat.LayoutParams params, int topDp) {
-        params.topMargin = dp(App.get(), topDp);
+        params.topMargin = dp(AppContext.current().context(), topDp);
         return params;
     }
 

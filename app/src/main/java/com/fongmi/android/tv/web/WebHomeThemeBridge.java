@@ -17,7 +17,6 @@ import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Keep;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
-import com.fongmi.android.tv.bean.TmdbItem;
 import com.fongmi.android.tv.bean.TmdbPerson;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.db.AppDatabase;
@@ -28,11 +27,12 @@ import com.fongmi.android.tv.ui.activity.TmdbPersonActivity;
 import com.fongmi.android.tv.ui.activity.VideoActivity;
 import com.fongmi.android.tv.ui.activity.WebThemeDetailActivity;
 import com.fongmi.android.tv.ui.dialog.AiRecommendationInfoDialog;
-import com.fongmi.android.tv.ui.dialog.EpisodeDetailDialog;
+
 import com.fongmi.android.tv.ui.dialog.WebThemeImageViewer;
 import com.fongmi.android.tv.ui.helper.TmdbNavigation;
 import com.fongmi.android.tv.utils.Notify;
-import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.utils.Json;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -113,7 +113,7 @@ final class WebHomeThemeBridge {
         Site site = activeSite(payload, context);
         Result result = SiteApi.homeContent(site);
         requireActive(active);
-        JsonObject response = WebHomeVodContract.home(site, result, Util.isLeanback(), isLandscape(),
+        JsonObject response = WebHomeVodContract.home(site, result, DeviceModePolicy.current().isTv(), isLandscape(),
                 suggestedColumns());
         if (context.isV2()) context.accessSession.protectHome(response);
         return response.toString();
@@ -133,7 +133,7 @@ final class WebHomeThemeBridge {
         Result result = SiteApi.categoryContent(site.getKey(), typeId, String.valueOf(page), filter, extend);
         requireActive(active);
         JsonObject response = WebHomeVodContract.category(site, typeId, page, filter, extend, result,
-                Util.isLeanback(), isLandscape(), suggestedColumns());
+                DeviceModePolicy.current().isTv(), isLandscape(), suggestedColumns());
         if (context.isV2()) context.accessSession.protectCategory(response, publicTypeId);
         return response.toString();
     }
@@ -423,7 +423,11 @@ final class WebHomeThemeBridge {
         if (!(activity instanceof FragmentActivity host)) {
             throw new IllegalStateException("Episode detail is unavailable");
         }
-        postIfActive(active, () -> EpisodeDetailDialog.show(host, episode));
+        postIfActive(active, () -> {
+            if (com.fongmi.android.tv.device.DeviceModePolicy.current().isTv())
+                com.fongmi.android.tv.ui.dialog.tv.EpisodeDetailDialog.show(host, episode);
+            else com.fongmi.android.tv.ui.dialog.phone.EpisodeDetailDialog.show(host, episode);
+        });
         return acceptedJson();
     }
 
@@ -532,11 +536,11 @@ final class WebHomeThemeBridge {
     }
 
     private boolean isLandscape() {
-        return App.get().getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        return AppContext.current().context().getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
     }
 
     private int suggestedColumns() {
-        if (Util.isLeanback()) return 6;
+        if (DeviceModePolicy.current().isTv()) return 6;
         return isLandscape() ? 5 : 3;
     }
 

@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class FocusRestorerTest {
 
@@ -98,7 +99,7 @@ public class FocusRestorerTest {
 
     @Test
     public void leanbackHistoryPageRestoresFocusByItemIdentityAndCancelsOnExit() throws Exception {
-        String source = read(findLeanbackJavaPath().resolve(Path.of(
+        String source = read(resolveSideTv(findLeanbackJavaPath(), Path.of(
                 "com", "fongmi", "android", "tv", "ui", "activity", "HistoryActivity.java")));
         assertTrue("删除单条后必须按网格规则恢复焦点，而不是一维 clamp",
                 source.contains("FocusRestorer.nextPosition(target, mAdapter.getItemCount(), Product.getColumn())"));
@@ -122,26 +123,50 @@ public class FocusRestorerTest {
 
     @Test
     public void leanbackHistoryAdapterPassesTheBoundPositionOnDelete() throws Exception {
-        String source = read(findLeanbackJavaPath().resolve(Path.of(
-                "com", "fongmi", "android", "tv", "ui", "adapter", "HistoryAdapter.java")));
+        String source = read(resolveSideTv(findLeanbackJavaPath(), Path.of(
+                "com", "fongmi", "android", "tv", "ui", "adapter", "HistoryAdapterTv.java")));
         assertTrue("删除回调必须带上 holder 的绑定下标",
                 source.contains("void onItemDelete(History item, int position);")
                         && source.contains("listener.onItemDelete(item, holder.getBindingAdapterPosition());"));
     }
 
+    /** 读文件；路径不存在时交给 SourcePaths 补 Tv/Phone 后缀（见 sourcePath 的注释）。 */
     private static String read(Path path) throws Exception {
+        if (!Files.exists(path)) path = SourcePaths.resolve(path.toString());
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
     }
 
     private static Path findMainJavaPath() {
         Path moduleRelative = Path.of("src", "main", "java");
         if (Files.exists(moduleRelative)) return moduleRelative;
-        return Path.of("app", "src", "main", "java");
+        return Path.of("src", "main", "java");
     }
 
+    /**
+     * 4.6-c6 把 HistoryActivity 合并成 {@code app/src/main} 里的单个运行期分派类，
+     * 所以这里解析 main 而不是 leanback 源集。
+     */
     private static Path findLeanbackJavaPath() {
-        Path moduleRelative = Path.of("src", "leanback", "java");
-        if (Files.exists(moduleRelative)) return moduleRelative;
-        return Path.of("app", "src", "leanback", "java");
+        // 4.6-c6：flavour 源集已合并进 main，两侧实现改名为 XxxTv / XxxPhone。
+        // 这里返回 main 根，真正的按侧选择由 resolveSideTv 完成。
+        Path moduleRelative = Path.of("src", "main", "java");
+        return Files.exists(moduleRelative) ? moduleRelative : Path.of("src", "main", "java");
     }
+
+    /**
+     * 先按原名找，找不到再试加 Tv 后缀的版本（c6 拆名的产物）。
+     * 只用于测试读取源码，两个候选都基于 app/src/main/java。
+     */
+    private static Path resolveSideTv(Path dir, Path relative) {
+        // c6 之后裸名可能是只做分派的转发壳，后缀版才是实现；先试后缀。
+        Path direct = dir.resolve(relative);
+        String name = relative.getFileName().toString();
+        if (name.endsWith(".java")) {
+            String stem = name.substring(0, name.length() - 5);
+            Path alt = direct.resolveSibling(stem + "Tv.java");
+            if (Files.exists(alt)) return alt;
+        }
+        return direct;
+    }
+
 }

@@ -3,6 +3,7 @@ package com.fongmi.android.tv;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -16,6 +17,7 @@ import androidx.annotation.Nullable;
 import androidx.core.os.HandlerCompat;
 
 import com.fongmi.android.tv.bean.Device;
+import com.fongmi.android.tv.device.DeviceModePolicy;
 import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.server.proxy.MultiThreadProxy;
 import com.fongmi.android.tv.cache.CacheScheduler;
@@ -23,7 +25,7 @@ import com.fongmi.android.tv.playback.PlaybackRemoteSyncer;
 import com.fongmi.android.tv.player.MediaBadgeCatalog;
 import com.fongmi.android.tv.player.PlaybackMemoryMonitor;
 import com.fongmi.android.tv.player.PlaybackSystemConditionMonitor;
-import com.fongmi.android.tv.player.mpv.PlaybackRecoveryMonitor;
+import com.fongmi.android.tv.playstate.PlaybackRecoveryMonitor;
 import com.fongmi.android.tv.plugin.PluginBootstrap;
 import com.fongmi.android.tv.plugin.PluginController;
 import com.fongmi.android.tv.plugin.PluginHostEvents;
@@ -32,7 +34,6 @@ import com.fongmi.android.tv.setting.AppBranding;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.ProxySetting;
 import com.fongmi.android.tv.setting.Setting;
-import com.fongmi.android.tv.subtitle.provider.SubtitleProviderRegistry;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.utils.CrashReport;
 import com.fongmi.android.tv.utils.DanmakuSearchListFocusFixer;
@@ -47,6 +48,7 @@ import com.github.catvod.crawler.DebugLogStore;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.Init;
 import com.google.gson.Gson;
+import me.jessyan.autosize.AutoSize;
 
 import java.io.File;
 
@@ -129,6 +131,95 @@ public class App extends Application implements Application.ActivityLifecycleCal
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+        // Registered first: the origin worker path below and every other process kind reach the
+        // three hook methods through core.AppHooks instead of App.get() (batch 2.2 close-out).
+        com.fongmi.android.tv.core.AppHooks.install(new com.fongmi.android.tv.core.AppHooks.Impl() {
+            @Override public void setHook(com.fongmi.hook.Hook hook) { App.this.setHook(hook); }
+            @Override public void installOriginContext(Context context) { App.this.installOriginContext(context); }
+            @Override public void invalidateResources() { App.this.invalidateResources(); }
+            @Override public Context applicationContext() { return App.this; }
+        });
+        com.fongmi.android.tv.core.AppContext.install(this);
+        // 下层（player）需要打开播放页 / 恢复页时经这里回调；实现留在 ui 层，
+        // 使 player 不再 import 任何 ui.*（断开 `player ↔ ui` 双向依赖，ADR-0029）。
+        // ADR-0051：SettingSource 已下沉到 :core，不能再自引用 setting 包的实现，
+        // 改为在此注册。必须先于任何 Setting.* 读取。
+        com.fongmi.android.tv.core.setting.SettingSource.install(
+                new com.fongmi.android.tv.setting.SharedPrefsSettingSource());
+        // ADR-0055：utils 的 4 处 api 依赖收口（AppBackup / AudioUtil / ImgUtil / Sniffer），
+        // 断掉 api <-> utils 这对双向依赖。Site/Rule 以 Object 传递，因为 :core 不能依赖 bean。
+        com.fongmi.android.tv.core.ConfigHooks.install(new com.fongmi.android.tv.core.ConfigHooks.Impl() {
+            @Override public Object findSite(String key) { return com.fongmi.android.tv.api.config.VodConfig.get().getSite(key); }
+            @Override public String configLogo() {
+                com.fongmi.android.tv.bean.Config config = com.fongmi.android.tv.api.config.VodConfig.get().getConfig();
+                return config == null || config.getLogo() == null ? "" : config.getLogo();
+            }
+            @Override public java.util.List<Object> sniffRules() {
+                return new java.util.ArrayList<>(com.fongmi.android.tv.api.config.RuleConfig.get().getRules());
+            }
+            @Override public int backgroundPlaybackMode() {
+                return com.fongmi.android.tv.setting.PlayerSetting.getBackground();
+            }
+            @Override public float customAspectRatio() {
+                return com.fongmi.android.tv.setting.PlayerSetting.getCustomAspectRatio();
+            }
+            @Override public void reloadConfigsAfterRestore() {
+                com.fongmi.android.tv.api.config.VodConfig.get().clear("app-backup").init().load(null);
+                com.fongmi.android.tv.api.config.LiveConfig.get().clear().init().load();
+                com.fongmi.android.tv.api.config.WallConfig.get().initPreservingSelection().load();
+            }
+        });
+        com.fongmi.android.tv.core.JsonHooks.install(gson());
+        com.fongmi.android.tv.core.ThreadingHooks.install(new com.fongmi.android.tv.core.ThreadingHooks.Impl() {
+            @Override public void post(Runnable runnable) { App.post(runnable); }
+            @Override public java.util.concurrent.Future<?> submit(Runnable task) { return com.fongmi.android.tv.utils.Task.submit(task); }
+        });
+        // cache 模块的 12 条出边收口（ADR-0043）：11 处 App.post 走 ThreadingHooks，
+        com.fongmi.android.tv.core.RefreshHooks.install(new com.fongmi.android.tv.core.RefreshHooks.Impl() {
+            @Override public void keep() { com.fongmi.android.tv.event.RefreshEvent.keep(); }
+            @Override public void history() { com.fongmi.android.tv.event.RefreshEvent.history(); }
+            @Override public void home() { com.fongmi.android.tv.event.RefreshEvent.home(); }
+            @Override public void configCommon() { com.fongmi.android.tv.event.ConfigEvent.common(); }
+        });
+        // 其余 8 个能力调用走这里。实现在此注册，cache 只依赖 :core。
+        com.fongmi.android.tv.core.CacheHooks.install(new com.fongmi.android.tv.core.CacheHooks.Impl() {
+            @Override public boolean isUpdating() { return com.fongmi.android.tv.Updater.isDownloading(); }
+            @Override public boolean isApkPushActive() { return com.fongmi.android.tv.server.process.ApkUrlPush.isActive(); }
+            @Override public java.util.Set<String> activePluginKeys() { return com.fongmi.android.tv.api.loader.BaseLoader.get().activePluginKeys(); }
+            @Override public boolean clearWebHomeExtensions() {
+                com.fongmi.android.tv.api.webhome.WebHomeExtensionRegistry.get().clear();
+                return true;
+            }
+            @Override public boolean clearWebHomeRawCache() { return com.fongmi.android.tv.web.WebHomeRawAdapter.clearCache(); }
+            @Override public boolean clearEpgCache() { return com.fongmi.android.tv.api.parser.EpgParser.clearCache(); }
+            @Override public boolean clearMpvHlsCache() {
+                return androidx.media3.mpvplayer.MpvHlsCacheCoordinator
+                        .shared(com.github.catvod.utils.Path.cache("mpv_hls")).clearIfIdle();
+            }
+            @Override public void clearGlideDiskCache() {
+                com.bumptech.glide.Glide.get(App.this).clearDiskCache();
+            }
+            @Override public void clearPluginAuditLog() { com.fongmi.android.tv.plugin.PluginAuditLog.get().clear(); }
+            @Override public void publishCacheChanged() { com.fongmi.android.tv.event.RefreshEvent.cache(); }
+        });
+        com.fongmi.android.tv.core.UiNavigationHooks.install(new com.fongmi.android.tv.core.UiNavigationHooks.Impl() {
+            @Override public void openPlayback(Activity activity, String url) {
+                com.fongmi.android.tv.ui.activity.VideoActivity.start(activity, url);
+            }
+            @Override public Object showWebSnifferDialog(android.view.View parent, boolean tv) {
+                return tv
+                        ? com.fongmi.android.tv.ui.dialog.tv.WebDialog.create(parent).show()
+                        : com.fongmi.android.tv.ui.dialog.phone.WebDialog.create(parent).show();
+            }
+            @Override public void applyDialogShell(androidx.appcompat.app.AlertDialog dialog) {
+                com.fongmi.android.tv.ui.dialog.LightDialog.apply(dialog);
+            }
+            @Override public void openRecovery(Context context, String token) {
+                context.startActivity(new Intent(context, com.fongmi.android.tv.ui.activity.PlaybackRecoveryActivity.class)
+                        .putExtra(PlaybackRecoveryMonitor.EXTRA_TOKEN, token)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+        });
         // 原源子进程必须先被识别：它的私有 Context 只在租约 open 时安装，此前不得做任何主进程初始化。
         if (com.fongmi.android.tv.playback.origin.OriginSessionBootstrap.identify(base)) return;
         boolean errorProcess = CrashReport.isErrorProcess(base);
@@ -213,6 +304,11 @@ public class App extends Application implements Application.ActivityLifecycleCal
         if (lightweightProcess) return;
         PlaybackMemoryMonitor.process().initialize(this);
         PlaybackSystemConditionMonitor.process().initialize(this);
+        // 单包化（4.6-c2）：autosize 的 InitProvider 已在 main 清单里 tools:node="remove" 掉，
+        // 这里接替它的初始化。checkAndInit 与 InitProvider.onCreate 逐字节等价
+        // （setLog(true) -> init(app) -> setUseDeviceSize(false)），且自带"只 init 一次"保护。
+        // 必须按 isTv() 守卫：手机端没有设计尺寸语义，全局密度缩放会让整机 UI 缩小。
+        if (DeviceModePolicy.current().isTv()) AutoSize.checkAndInit(this);
         Setting.applyLanguage();
         ThemeController.applyNightModeToApp();
         AppBranding.applyLauncherIcon(this);
@@ -228,23 +324,12 @@ public class App extends Application implements Application.ActivityLifecycleCal
         registerContentHandlers();
         resumeBackgroundServices();
         warmDeviceIdentity();
-        warmSubtitleProviders();
+        // 字幕提供方注册表改为按需：过去这里预热一次会无条件启动 CPython 并 import 三个内置 py
+        // 字幕源（约 0.9s），现在推迟到用户真正查字幕时（SubtitleMatchService 的懒访问器）。
         warmMediaBadgePatterns();
         // 插件装载会读盘并初始化脚本引擎（阻塞），必须离开主线程；失败也已在本层吞掉。
         Task.execute(PluginBootstrap::installAndReloadQuietly);
         post(() -> CacheScheduler.get().start(), 30_000L);
-    }
-
-    /**
-     * 字幕提供方注册表的首次初始化会同步启动 CPython 并导入 webhtv_logging / app 模块
-     * （设备实测约 0.9s，debuggerd 抓栈显示主线程停在 libpython3.10.so）。
-     * 它过去发生在播放页 Activity 的构造期
-     * （VideoActivity / TmdbDetailActivity -> SubtitlePlaybackSession -> DefaultController
-     * -> SubtitleMatchService -> SubtitleProviderRegistry.get()），正好压在首帧窗口里。
-     * 现在提前到 App 启动的后台线程，用户从首页点进播放页时这份成本已经付完。
-     */
-    private void warmSubtitleProviders() {
-        Task.execute(SubtitleProviderRegistry::get);
     }
 
     /**

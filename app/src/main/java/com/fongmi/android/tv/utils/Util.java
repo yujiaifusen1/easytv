@@ -22,9 +22,9 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.view.ViewCompat;
 
-import com.fongmi.android.tv.App;
-import com.fongmi.android.tv.BuildConfig;
+import com.fongmi.android.tv.device.DeviceModePolicy;
 import com.fongmi.android.tv.R;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.utils.Shell;
 
 import java.net.NetworkInterface;
@@ -62,9 +62,19 @@ public class Util {
         }
     }
 
+    /**
+     * 转发壳备好 Intent 后必须调它：清掉 RESET_TASK_IF_NEEDED，否则桌面图标的冷启动会被
+     * 系统当成「重置任务栈」而丢弃真身的启动请求，表现是点图标闪回桌面。
+     * 完整原因与取舍见 utils/StripResetTaskFlagTest 的说明。
+     */
+    public static Intent stripResetTaskFlag(Intent intent) {
+        if (intent != null) intent.setFlags(intent.getFlags() & ~Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        return intent;
+    }
+
     public static boolean resetApp() {
         try {
-            ActivityManager manager = App.get().getSystemService(ActivityManager.class);
+            ActivityManager manager = AppContext.current().context().getSystemService(ActivityManager.class);
             return manager != null && manager.clearApplicationUserData();
         } catch (RuntimeException e) {
             e.printStackTrace();
@@ -94,12 +104,12 @@ public class Util {
 
     public static void showKeyboard(View view) {
         if (!view.requestFocus()) return;
-        InputMethodManager imm = (InputMethodManager) App.get().getSystemService(Context.INPUT_METHOD_SERVICE);
+        InputMethodManager imm = (InputMethodManager) AppContext.current().context().getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null) view.postDelayed(() -> imm.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT), 250);
     }
 
     public static void hideKeyboard(View view) {
-        InputMethodManager imm = (InputMethodManager) App.get().getSystemService(Context.INPUT_METHOD_SERVICE);
+        InputMethodManager imm = (InputMethodManager) AppContext.current().context().getSystemService(Context.INPUT_METHOD_SERVICE);
         IBinder windowToken = view.getWindowToken();
         if (imm == null || windowToken == null) return;
         imm.hideSoftInputFromWindow(windowToken, 0);
@@ -158,7 +168,7 @@ public class Util {
     }
 
     public static CharSequence getClipText() {
-        ClipboardManager manager = (ClipboardManager) App.get().getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipboardManager manager = (ClipboardManager) AppContext.current().context().getSystemService(Context.CLIPBOARD_SERVICE);
         ClipData clipData = manager == null ? null : manager.getPrimaryClip();
         if (clipData == null || clipData.getItemCount() == 0) return "";
         return clipData.getItemAt(0).getText();
@@ -166,7 +176,7 @@ public class Util {
 
     public static void copy(String text) {
         try {
-            ClipboardManager manager = (ClipboardManager) App.get().getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipboardManager manager = (ClipboardManager) AppContext.current().context().getSystemService(Context.CLIPBOARD_SERVICE);
             manager.setPrimaryClip(ClipData.newPlainText("", text));
             Notify.show(R.string.copied);
         } catch (Exception e) {
@@ -389,7 +399,7 @@ public class Util {
 
     public static String getAndroidId() {
         try {
-            String id = Settings.Secure.getString(App.get().getContentResolver(), Settings.Secure.ANDROID_ID);
+            String id = Settings.Secure.getString(AppContext.current().context().getContentResolver(), Settings.Secure.ANDROID_ID);
             if (TextUtils.isEmpty(id)) throw new NullPointerException();
             return id;
         } catch (Exception e) {
@@ -433,23 +443,19 @@ public class Util {
         return text;
     }
 
-    public static boolean isLeanback() {
-        return "leanback".equals(BuildConfig.FLAVOR_mode);
-    }
-
     public static boolean isMobile() {
-        return "mobile".equals(BuildConfig.FLAVOR_mode);
+        return !com.fongmi.android.tv.device.DeviceModePolicy.current().isTv();
     }
 
     public static boolean isFullscreen(Activity activity) {
         if (activity == null || activity.getWindow() == null) return false;
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(activity.getWindow().getDecorView());
-        if (insets != null) return isLeanback() || !insets.isVisible(WindowInsetsCompat.Type.systemBars());
-        return isLeanback() || (activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0;
+        if (insets != null) return DeviceModePolicy.current().isTv() || !insets.isVisible(WindowInsetsCompat.Type.systemBars());
+        return DeviceModePolicy.current().isTv() || (activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0;
     }
 
     public static boolean isFullscreenLand(Activity activity) {
-        return isFullscreen(activity) && !isLeanback() && ResUtil.isLand(activity);
+        return isFullscreen(activity) && !DeviceModePolicy.current().isTv() && ResUtil.isLand(activity);
     }
 
     public static String format(StringBuilder builder, Formatter formatter, long timeMs) {

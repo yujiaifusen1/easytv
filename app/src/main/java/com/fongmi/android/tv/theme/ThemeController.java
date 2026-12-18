@@ -13,9 +13,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.ContextCompat;
 
-import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
-import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
+import com.fongmi.android.tv.core.AppContext;
+import com.fongmi.android.tv.setting.SettingKeys;
+import com.fongmi.android.tv.core.setting.SettingSource;
 
 /** Read-only application entry point for future theme adoption. */
 public final class ThemeController {
@@ -54,7 +56,7 @@ public final class ThemeController {
         int delegate = switch (mode) {
             case 0 -> AppCompatDelegate.MODE_NIGHT_NO;
             case 1 -> AppCompatDelegate.MODE_NIGHT_YES;
-            default -> Util.isLeanback()
+            default -> DeviceModePolicy.current().isTv()
                     ? AppCompatDelegate.MODE_NIGHT_YES
                     : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
         };
@@ -190,10 +192,10 @@ public final class ThemeController {
     private static ThemeTokens resolveWith(ThemeProfile profile, Context context) {
         // Both the base palette and the profile's light/dark slot selection follow the
         // table that context resolves, so the active tokens stay comparable with inflated
-        // colours on every flavour (see resolvedDark(Context)).
+        // colours in every configuration (see resolvedDark(Context)).
         boolean systemDark = resolvedDark(context);
         ThemeMode themeMode = currentThemeMode();
-        int themeColor = com.fongmi.android.tv.setting.Setting.getThemeColor();
+        int themeColor = com.fongmi.android.tv.core.setting.SettingSource.current().getInt(SettingKeys.THEME_COLOR, -1);
         if (themeColor == -1) {
             return ThemeResolver.resolve(themeMode, ThemeSeed.NONE, 0, 0, profile, null, systemDark);
         }
@@ -228,7 +230,7 @@ public final class ThemeController {
      *
      * <p>{@link #frozenPalette(Context)} must describe the colours inflation produced,
      * and those come from the compiled {@code webhtv_color_*} resources. Resource
-     * selection is not purely a function of uiMode: a flavour may override
+     * selection is not purely a function of uiMode: a configuration may override
      * {@code values/} with a fixed table and ship no table of its own for the other
      * mode. When that happens a uiMode-derived baseline describes colours no inflated
      * view ever held. Every binder rewrite compares against that baseline exactly, so
@@ -241,9 +243,9 @@ public final class ThemeController {
      *
      * <p>WebHTV no longer ships such an override: the TV flavour used to carry a
      * permanent dark {@code values/webhtv_tokens.xml} and that file is gone, so both
-     * flavours now resolve the same day/night tables and this method normally agrees
+     * configurations now resolve the same day/night tables and this method normally agrees
      * with the uiMode rule. The resource probe is kept because it is what keeps the
-     * baseline honest if a flavour ever pins a palette again.
+     * baseline honest if a configuration ever pins a palette again.
      *
      * <p><b>The probe must run against the context that inflates the UI, never against
      * the application context.</b> A forced appearance mode is applied by
@@ -291,7 +293,7 @@ public final class ThemeController {
      * callers that have no activity, such as the read-only device-test probe.
      */
     static Boolean compiledDarkPalette(Context context) {
-        Context probe = context == null ? App.get() : context;
+        Context probe = context == null ? AppContext.current().context() : context;
         if (probe == null) return null;
         ThemeTokens light = ThemeTokens.light();
         ThemeTokens dark = ThemeTokens.dark();
@@ -451,7 +453,7 @@ public final class ThemeController {
                 if (value.resourceId != 0) return ContextCompat.getColor(context, value.resourceId);
             }
         }
-        return ContextCompat.getColor(App.get(), R.color.tv_item_focus_ring);
+        return ContextCompat.getColor(AppContext.current().context(), R.color.tv_item_focus_ring);
     }
 
     /**

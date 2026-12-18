@@ -8,7 +8,12 @@ import com.github.catvod.utils.Util;
 
 public class Server {
 
-    private volatile PlaybackService service;
+    static {
+        // Register from this side: api.config.BaseConfig only knows a Runnable, so the
+        // api -> server edge disappears. See BaseConfig.onServerStart.
+        com.fongmi.android.tv.api.config.VodConfig.onServerStart(() -> Server.get().start());
+    }
+
     private volatile Nano nano;
     private volatile boolean manage;
     private PlaybackRouteRegistry.Registration routeRegistration;
@@ -21,16 +26,23 @@ public class Server {
         return Loader.INSTANCE;
     }
 
+    /*
+     * The live PlaybackService handle lives on PlaybackService itself, not here. It was
+     * stored on Server, which forced service -> server just so the service could publish
+     * itself -- a holder inversion: the thing being published was importing its registry.
+     * Server keeps these delegating accessors because server-side processors (Action,
+     * Media) and the web bridge read the handle; that direction (server -> service) is fine.
+     */
     public PlaybackService getService() {
-        return service;
+        return PlaybackService.current();
     }
 
-    public synchronized void setService(PlaybackService service) {
-        this.service = service;
+    public void setService(PlaybackService service) {
+        PlaybackService.publish(service);
     }
 
-    public synchronized void clearService(PlaybackService expected) {
-        if (service == expected) service = null;
+    public void clearService(PlaybackService expected) {
+        PlaybackService.unpublish(expected);
     }
 
     public boolean isRunning() {
@@ -60,7 +72,7 @@ public class Server {
 
     public synchronized void stopManage() {
         manage = false;
-        if (service == null) stop();
+        if (PlaybackService.current() == null) stop();
     }
 
     public synchronized void start() {
@@ -83,7 +95,7 @@ public class Server {
         Nano expected = nano;
         Task.execute(() -> {
             synchronized (this) {
-                if (manage || service != null || nano != expected) return;
+                if (manage || PlaybackService.current() != null || nano != expected) return;
                 stopNow();
             }
         });
@@ -91,7 +103,7 @@ public class Server {
 
     public synchronized void shutdown() {
         manage = false;
-        service = null;
+        PlaybackService.publish(null);
         stopNow();
     }
 

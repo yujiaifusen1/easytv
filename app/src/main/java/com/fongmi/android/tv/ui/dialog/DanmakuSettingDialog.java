@@ -23,23 +23,25 @@ import androidx.fragment.app.FragmentManager;
 import androidx.viewbinding.ViewBinding;
 
 import com.fongmi.android.tv.R;
-import com.fongmi.android.tv.databinding.DialogDanmakuSettingBinding;
-import com.fongmi.android.tv.player.PlayerManager;
+import com.fongmi.android.tv.databinding.DialogDanmakuSettingPhoneBinding;
+import com.fongmi.android.tv.databinding.DialogDanmakuSettingTvBinding;
+import com.fongmi.android.tv.danmakuapi.DanmakuPlayer;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 
 public final class DanmakuSettingDialog {
 
-    private PlayerManager player;
+    private DanmakuPlayer player;
     private boolean restoreParent;
 
     public static DanmakuSettingDialog create() {
         return new DanmakuSettingDialog();
     }
 
-    public DanmakuSettingDialog player(PlayerManager player) {
+    public DanmakuSettingDialog player(DanmakuPlayer player) {
         this.player = player;
         return this;
     }
@@ -52,21 +54,28 @@ public final class DanmakuSettingDialog {
     public void show(FragmentActivity activity) {
         FragmentManager manager = activity.getSupportFragmentManager();
         for (Fragment fragment : manager.getFragments()) if (fragment instanceof BottomSheet || fragment instanceof SideSheet) return;
-        if (Util.isFullscreenLand(activity) || Util.isLeanback()) new SideSheet(player, restoreParent).show(manager, null);
+        if (Util.isFullscreenLand(activity) || DeviceModePolicy.current().isTv()) new SideSheet(player, restoreParent).show(manager, null);
         else new BottomSheet(player, restoreParent).show(manager, null);
     }
 
-    private static DialogDanmakuSettingBinding inflate(LayoutInflater inflater, ViewGroup container) {
-        return DialogDanmakuSettingBinding.inflate(inflater, container, false);
+    /**
+     * 单包化（4.6-c6）：TV 与触屏的 dialog_danmaku_setting 只有样式差异、id 集合相同，
+     * 拆成两份布局后由运行期形态选择。两份的嵌套 include 各自指向 *_tv / *_phone 子布局，
+     * 因此两个 binding 的 appearance/timing 字段类型不同——Panel 只接收 ViewBinding，
+     * 由调用方把需要的子 binding 传进去。
+     */
+    private static ViewBinding inflate(LayoutInflater inflater, ViewGroup container) {
+        if (DeviceModePolicy.current().isTv()) return DialogDanmakuSettingTvBinding.inflate(inflater, container, false);
+        return DialogDanmakuSettingPhoneBinding.inflate(inflater, container, false);
     }
 
     public static final class BottomSheet extends BaseBottomSheetDialog {
 
-        private DialogDanmakuSettingBinding binding;
-        private final PlayerManager player;
+        private ViewBinding binding;
+        private final DanmakuPlayer player;
         private final boolean restoreParent;
 
-        BottomSheet(PlayerManager player, boolean restoreParent) {
+        BottomSheet(DanmakuPlayer player, boolean restoreParent) {
             this.player = player;
             this.restoreParent = restoreParent;
         }
@@ -152,11 +161,11 @@ public final class DanmakuSettingDialog {
 
     public static final class SideSheet extends AppCompatDialogFragment {
 
-        private DialogDanmakuSettingBinding binding;
-        private final PlayerManager player;
+        private ViewBinding binding;
+        private final DanmakuPlayer player;
         private final boolean restoreParent;
 
-        SideSheet(PlayerManager player, boolean restoreParent) {
+        SideSheet(DanmakuPlayer player, boolean restoreParent) {
             this.player = player;
             this.restoreParent = restoreParent;
         }
@@ -220,7 +229,7 @@ public final class DanmakuSettingDialog {
         }
     }
 
-    private static void restoreParent(Fragment fragment, PlayerManager player, boolean restoreParent) {
+    private static void restoreParent(Fragment fragment, DanmakuPlayer player, boolean restoreParent) {
         FragmentActivity activity = fragment.getActivity();
         if (!restoreParent || activity == null || activity.isFinishing()) return;
         DanmakuDialog.create().player(player).show(activity);

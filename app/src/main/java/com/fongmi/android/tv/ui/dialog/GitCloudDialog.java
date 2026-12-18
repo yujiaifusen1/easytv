@@ -79,7 +79,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.android.material.textview.MaterialTextView;
-import com.google.gson.JsonObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -116,14 +115,6 @@ public class GitCloudDialog extends BaseAlertDialog {
         if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) return;
         handleTreeUri(result.getData().getData());
     });
-    private final ActivityResultLauncher<Intent> downloadFolderPicker = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) return;
-        handleDownloadFolderUri(result.getData().getData());
-    });
-    private final ActivityResultLauncher<Intent> downloadFilePicker = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) return;
-        handleDownloadFileUri(result.getData().getData());
-    });
     private DialogBinding binding;
     private Runnable callback;
     private GitProviderType providerType = GitProviderType.GITHUB;
@@ -140,7 +131,6 @@ public class GitCloudDialog extends BaseAlertDialog {
     private String repoSearchOwner = "";
     private String reposAccountId;
     private String pendingTreeFocusTag;
-    private GitFile pendingDownloadFile;
     private File downloadDirSelected;
     private LinearLayoutCompat downloadDirList;
     private MaterialTextView downloadDirPath;
@@ -1361,55 +1351,6 @@ public class GitCloudDialog extends BaseAlertDialog {
         });
     }
 
-    private void chooseDownloadFileTarget(GitFile file) {
-        ChoiceDialog.showSingle(getChildFragmentManager(), "保存到", new String[]{"手动选择", "TV 目录", "下载目录"}, -1, which -> {
-            if (which == 1) launchDownloadFile(file, "primary:TV");
-            else if (which == 2) launchDownloadFile(file, "primary:Download");
-            else launchDownloadFile(file, "");
-        });
-    }
-
-    private void launchDownloadFile(GitFile file, String initialDocumentId) {
-        pendingDownloadFile = file;
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/octet-stream");
-        intent.putExtra(Intent.EXTRA_TITLE, cleanDownloadName(file.name));
-        intent.putExtra("android.content.extra.SHOW_ADVANCED", true);
-        putInitialUri(intent, initialDocumentId);
-        downloadFilePicker.launch(intent);
-    }
-
-    private void putInitialUri(Intent intent, String documentId) {
-        if (intent == null || TextUtils.isEmpty(documentId) || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", documentId));
-    }
-
-    private void handleDownloadFileUri(Uri uri) {
-        GitFile file = pendingDownloadFile;
-        pendingDownloadFile = null;
-        if (uri == null || file == null) return;
-        run("下载文件中", () -> {
-            downloadFile(uri, file, token());
-            App.post(() -> Notify.show("下载完成：" + file.name));
-        });
-    }
-
-    private void handleDownloadFolderUri(Uri uri) {
-        if (uri == null || selectedFiles.isEmpty()) return;
-        try {
-            requireContext().getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (Throwable ignored) {
-        }
-        List<GitFile> files = selectedDownloadFiles();
-        if (files.isEmpty()) return;
-        run("下载文件中", () -> {
-            String auth = token();
-            for (int i = 0; i < files.size(); i++) downloadFile(uri, files.get(i), i, files.size(), auth);
-            App.post(() -> Notify.show("下载完成：" + files.size()));
-        });
-    }
-
     private void downloadFile(File directory, GitFile file, int index, int total, String token) throws Exception {
         String url = TextUtils.isEmpty(file.downloadUrl) ? file.rawUrl : file.downloadUrl;
         if (TextUtils.isEmpty(url)) throw new IllegalStateException("文件缺少下载地址：" + file.name);
@@ -1751,22 +1692,6 @@ public class GitCloudDialog extends BaseAlertDialog {
 
     private String firstPath(List<String> paths) {
         return paths == null || paths.isEmpty() ? "" : (paths.get(0) == null ? "" : paths.get(0));
-    }
-
-    private void invalidateTree(String path) {
-        String target = path == null ? "" : path;
-        fileTree.remove(target);
-        String prefix = TextUtils.isEmpty(target) ? "" : target + "/";
-        List<String> remove = new ArrayList<>();
-        for (String key : fileTree.keySet()) {
-            if (TextUtils.isEmpty(prefix) || key.startsWith(prefix)) remove.add(key);
-        }
-        for (String key : remove) fileTree.remove(key);
-        remove.clear();
-        for (String key : selectedFiles.keySet()) {
-            if (TextUtils.isEmpty(prefix) || key.equals(target) || key.startsWith(prefix)) remove.add(key);
-        }
-        for (String key : remove) selectedFiles.remove(key);
     }
 
     private void backup() {

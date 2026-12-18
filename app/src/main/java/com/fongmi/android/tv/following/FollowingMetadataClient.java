@@ -4,6 +4,8 @@ import com.fongmi.android.tv.bean.TmdbConfig;
 import com.fongmi.android.tv.bean.TmdbItem;
 import com.fongmi.android.tv.service.TmdbService;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.core.setting.SettingSource;
+import com.fongmi.android.tv.setting.SettingKeys;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -11,7 +13,6 @@ import com.google.gson.JsonObject;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -31,7 +32,7 @@ public class FollowingMetadataClient {
         if (item == null) throw new IllegalArgumentException("following == null");
         if (item.tmdbId <= 0 || !Setting.isTmdbReady()) return null;
         TmdbItem tmdbItem = tmdbItem(item);
-        TmdbConfig config = TmdbConfig.objectFrom(Setting.getTmdbConfig());
+        TmdbConfig config = TmdbConfig.objectFrom(SettingSource.current().getString(SettingKeys.TMDB_CONFIG, ""));
         JsonObject detail = service.detailForFollowing(tmdbItem, config, refresh);
         FollowingMetadataSnapshot snapshot = parseDetail(detail, item, System.currentTimeMillis());
         if (item.trackedSeason >= 0) {

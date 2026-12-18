@@ -8,6 +8,7 @@ import java.nio.file.Path;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class SettingPlaybackOverlayTest {
 
@@ -23,10 +24,10 @@ public class SettingPlaybackOverlayTest {
     @Test
     public void mobileSettingsAndPlayersSharePlaybackOverlayPreference() throws Exception {
         Path root = moduleRoot();
-        String personalLayout = read(root.resolve(Path.of("src", "mobile", "res", "layout", "fragment_setting_personal.xml")));
-        String personalSource = read(root.resolve(Path.of("src", "mobile", "java", "com", "fongmi", "android", "tv", "ui", "fragment", "SettingPersonalFragment.java")));
-        String videoSource = read(root.resolve(Path.of("src", "mobile", "java", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java")));
-        String liveSource = read(root.resolve(Path.of("src", "mobile", "java", "com", "fongmi", "android", "tv", "ui", "activity", "LiveActivity.java")));
+        String personalLayout = read(root.resolve(Path.of("src",  "main", "res", "layout", "fragment_setting_personal.xml")));
+        String personalSource = read(root.resolve(Path.of("src",  "main", "java", "com", "fongmi", "android", "tv", "ui", "fragment", "SettingPersonalFragment.java")));
+        String videoSource = read(root.resolve(Path.of("src",  "main", "java", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivityPhone.java")));
+        String liveSource = read(root.resolve(Path.of("src",  "main", "java", "com", "fongmi", "android", "tv", "ui", "activity", "LiveActivityPhone.java")));
 
         assertTrue(personalLayout.contains("@+id/playbackOverlay"));
         assertTrue(personalLayout.contains("@string/setting_playback_overlay"));
@@ -44,10 +45,10 @@ public class SettingPlaybackOverlayTest {
     @Test
     public void leanbackSettingsAndPlayersSharePlaybackOverlayPreference() throws Exception {
         Path root = moduleRoot();
-        String personalLayout = read(root.resolve(Path.of("src", "leanback", "res", "layout", "activity_setting_personal.xml")));
-        String personalSource = read(root.resolve(Path.of("src", "leanback", "java", "com", "fongmi", "android", "tv", "ui", "activity", "SettingPersonalActivity.java")));
-        String videoSource = read(root.resolve(Path.of("src", "leanback", "java", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java")));
-        String liveSource = read(root.resolve(Path.of("src", "leanback", "java", "com", "fongmi", "android", "tv", "ui", "activity", "LiveActivity.java")));
+        String personalLayout = read(root.resolve(Path.of("src",  "main", "res", "layout", "activity_setting_personal.xml")));
+        String personalSource = read(root.resolve(Path.of("src",  "main", "java", "com", "fongmi", "android", "tv", "ui", "activity", "SettingPersonalActivity.java")));
+        String videoSource = read(root.resolve(Path.of("src",  "main", "java", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivityTv.java")));
+        String liveSource = read(root.resolve(Path.of("src",  "main", "java", "com", "fongmi", "android", "tv", "ui", "activity", "LiveActivityTv.java")));
 
         assertTrue(personalLayout.contains("@+id/playbackOverlay"));
         assertTrue(personalLayout.contains("@string/setting_playback_overlay"));
@@ -56,8 +57,11 @@ public class SettingPlaybackOverlayTest {
         assertLeanbackPlayerAppliesOverlay(videoSource);
         assertLeanbackPlayerAppliesOverlay(liveSource);
 
-        for (String name : new String[]{"view_control_vod.xml", "view_control_live.xml", "view_control_cast.xml"}) {
-            String layout = read(root.resolve(Path.of("src", "leanback", "res", "layout", name)));
+        // view_control_vod 已池化并按侧拆名为 _tv/_phone；另两个仍在 leanback 源集。
+        String vodLayout = read(root.resolve(Path.of("src", "main", "res", "layout", "view_control_vod_tv.xml")));
+        assertTrue(vodLayout.contains("android:background=\"@color/transparent\""));
+        for (String name : new String[]{"view_control_live.xml", "view_control_cast.xml"}) {
+            String layout = read(root.resolve(Path.of("src", "main", "res", "layout", name)));
             assertTrue(layout.contains("android:background=\"@color/transparent\""));
         }
     }
@@ -74,14 +78,16 @@ public class SettingPlaybackOverlayTest {
         assertTrue(source.contains("mBinding.control.bottom.setBackgroundResource(R.color.transparent)"));
     }
 
+    /** 读文件；路径不存在时交给 SourcePaths 补 Tv/Phone 后缀（见 sourcePath 的注释）。 */
     private static String read(Path path) throws Exception {
+        if (!Files.exists(path)) path = SourcePaths.resolve(path.toString());
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
     }
 
     private static Path sourcePath() {
         Path moduleRelative = Path.of("src", "main", "java");
         if (Files.exists(moduleRelative)) return moduleRelative;
-        return Path.of("app", "src", "main", "java");
+        return Path.of("src", "main", "java");
     }
 
     private static Path moduleRoot() {

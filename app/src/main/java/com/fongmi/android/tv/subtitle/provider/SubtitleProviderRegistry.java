@@ -2,12 +2,10 @@ package com.fongmi.android.tv.subtitle.provider;
 
 import android.util.Log;
 
-import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.subtitle.source.SubtitleScriptRuntimeFactory;
 import com.fongmi.android.tv.subtitle.source.SubtitleSourceManager;
 import com.github.catvod.utils.Asset;
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -15,6 +13,7 @@ import com.fongmi.android.tv.subtitle.model.SubtitleAsset;
 import com.fongmi.android.tv.subtitle.model.SubtitleCandidate;
 import com.fongmi.android.tv.subtitle.model.SubtitleContext;
 import com.fongmi.android.tv.subtitle.model.SubtitleQuery;
+import com.fongmi.android.tv.core.AppContext;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -31,7 +30,9 @@ public final class SubtitleProviderRegistry {
 
     private static final String TAG = "SubtitleMatch";
     private static final int MAX_SEARCH_THREADS = 8;
-    private static final SubtitleProviderRegistry INSTANCE = new SubtitleProviderRegistry();
+
+    /** Holder：构造器会启动 CPython，字段单例等于类加载即启动。 */
+    private static final class Holder { static final SubtitleProviderRegistry INSTANCE = new SubtitleProviderRegistry(); }
 
     private final Map<String, SubtitleProvider> providers;
     private SubtitleSourceManager builtinSourceManager;
@@ -42,7 +43,7 @@ public final class SubtitleProviderRegistry {
     }
 
     public static SubtitleProviderRegistry get() {
-        return INSTANCE;
+        return Holder.INSTANCE;
     }
 
     SubtitleProviderRegistry(SubtitleProvider... providers) {
@@ -51,7 +52,7 @@ public final class SubtitleProviderRegistry {
     }
 
     private boolean installBuiltinSources() {
-        if (App.get() == null) return false;
+        if (AppContext.current().context() == null) return false;
         try {
             JsonObject manifest = JsonParser.parseString(Asset.read("subtitle_sources/builtin/manifest.json")).getAsJsonObject();
             JsonArray subtitles = manifest.has("subtitles") && manifest.get("subtitles").isJsonArray()

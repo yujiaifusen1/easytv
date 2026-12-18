@@ -46,22 +46,22 @@ import com.fongmi.android.tv.player.PlaybackAutoContext;
 import com.fongmi.android.tv.player.PlaybackRoute;
 import com.fongmi.android.tv.player.PlaybackResourceClassifier;
 import com.fongmi.android.tv.player.PlaybackSystemConditionMonitor;
-import com.fongmi.android.tv.player.PlaybackTrace;
+import com.fongmi.android.tv.trace.PlaybackTrace;
 import com.fongmi.android.tv.player.PreloadPausePolicy;
 import com.fongmi.android.tv.player.cache.DiskCacheCapacityPolicy;
-import com.fongmi.android.tv.player.cache.PlaybackDiskBufferStore;
+import com.fongmi.android.tv.diskbuf.PlaybackDiskBufferStore;
 import com.fongmi.android.tv.player.engine.PlayerCacheState;
 import com.fongmi.android.tv.player.iso.IsoSessionManager;
-import com.fongmi.android.tv.player.lut.MpvLutShader;
+import com.fongmi.android.tv.medialut.MpvLutShader;
 import com.fongmi.android.tv.player.mpv.MpvDirectAudioPolicy;
-import com.fongmi.android.tv.player.mpv.MpvConfigStore;
+import com.fongmi.android.tv.core.mpvconf.MpvConfigStore;
 import com.fongmi.android.tv.player.mpv.MpvNetworkRecoveryPolicy;
-import com.fongmi.android.tv.player.mpv.MpvSubtitleStylePolicy;
-import com.fongmi.android.tv.player.mpv.PlaybackRecoveryMonitor;
+import com.fongmi.android.tv.core.MpvSubtitleStylePolicy;
+import com.fongmi.android.tv.playstate.PlaybackRecoveryMonitor;
+import com.fongmi.android.tv.core.setting.SettingSource;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.MpvPerformanceSetting;
 import com.fongmi.android.tv.setting.PreloadSetting;
-import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.utils.AudioUtil;
 import com.fongmi.android.tv.utils.FileUtil;
 import com.github.catvod.crawler.SpiderDebug;
@@ -855,7 +855,7 @@ public final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObs
     private boolean handleHlsAdBoundaryEof() {
         if (hlsAdBoundary.pending()) return true;
         if (hlsAdBoundary.range() == null || !currentLikelyHls
-                || !Setting.isAdblock()) return false;
+                || !SettingSource.current().getBoolean("adblock", true)) return false;
         // EOF is at the last output frame, normally just before the clip end.
         // playback-time is not in the coalesced time-pos cache.
         long position = doubleSecondsToMs(doubleProperty("playback-time",
@@ -5212,16 +5212,6 @@ public final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObs
         }
     }
 
-    private List<MediaEdition> readChaptersFromProperties() {
-        int count = Math.max(0, intProperty("chapter-list/count", 0));
-        if (count <= 0) return List.of();
-        List<MediaEdition> items = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            String prefix = "chapter-list/" + i + "/";
-            items.add(MediaEdition.edition(i, secondsToUs(doubleProperty(prefix + "time", 0)), chapterLabel(i, stringProperty(prefix + "title", null)), i == currentChapter));
-        }
-        return items;
-    }
 
     private String chapterLabel(int index, @Nullable String title) {
         title = emptyToNull(title);
@@ -5587,9 +5577,6 @@ public final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObs
                 variant.height());
     }
 
-    private long longProperty(String property, long fallback) {
-        return propertyCache.getLong(property, fallback);
-    }
 
     private long nativeLongProperty(String property, long fallback) {
         try {
@@ -5808,14 +5795,6 @@ public final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObs
         return "刷新 " + formatHz(cachedDisplayFps > 0 ? cachedDisplayFps : cachedEstimatedDisplayFps);
     }
 
-    private String formatDroppedFrames() {
-        long total = cachedDecoderDroppedFrames + cachedOutputDroppedFrames;
-        if (total <= 0 && cachedMistimedFrames <= 0 && cachedDelayedFrames <= 0) return "";
-        return joinParts(
-                total > 0 ? "掉帧 dec " + cachedDecoderDroppedFrames + "/out " + cachedOutputDroppedFrames : "",
-                cachedMistimedFrames > 0 ? "mistimed " + cachedMistimedFrames : "",
-                cachedDelayedFrames > 0 ? "delayed " + cachedDelayedFrames : "");
-    }
 
     private String formatDisplaySync() {
         return cachedDisplaySyncActive ? "display-sync 开" : "";

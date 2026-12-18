@@ -40,13 +40,13 @@ import com.fongmi.android.tv.cache.CachePolicyStore;
 import com.fongmi.android.tv.cache.CacheScheduler;
 import com.fongmi.android.tv.cache.CacheSnapshot;
 import com.fongmi.android.tv.databinding.DialogCacheManagementBinding;
-import com.fongmi.android.tv.player.exo.MediaSourceFactory;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.utils.FileUtil;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.core.AppContext;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -104,7 +104,7 @@ public class CacheManagementDialog extends DialogFragment {
      * same helper the settings screens use keeps both surfaces in one language.</p>
      */
     private static Resources rowResources() {
-        return Setting.wrapLanguage(App.get()).getResources();
+        return Setting.wrapLanguage(AppContext.current().context()).getResources();
     }
 
     /**
@@ -617,7 +617,7 @@ public class CacheManagementDialog extends DialogFragment {
      */
     private void applyPlaybackLimit() {
         Thread worker = new Thread(() -> {
-            MediaSourceFactory.enforceCapacityNow();
+            com.fongmi.android.tv.cache.CacheCleanupManager.enforceCapacity("exo");
             App.post(() -> {
                 if (binding == null || !isAdded()) return;
                 refresh(true);

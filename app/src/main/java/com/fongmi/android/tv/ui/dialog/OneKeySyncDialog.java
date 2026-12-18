@@ -31,10 +31,10 @@ import com.fongmi.android.tv.utils.NsdDeviceDiscovery;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.FileUtil;
 import com.fongmi.android.tv.utils.LoginStateSync;
-import com.fongmi.android.tv.utils.MpvConfigSync;
+import com.fongmi.android.tv.core.mpvconf.MpvConfigSync;
 import com.fongmi.android.tv.utils.ProgressRequestBody;
 import com.fongmi.android.tv.utils.ResUtil;
-import com.fongmi.android.tv.utils.ScanTask;
+import com.fongmi.android.tv.server.ScanTask;
 import com.fongmi.android.tv.utils.SyncFiles;
 import com.fongmi.android.tv.utils.Task;
 import com.github.catvod.net.OkHttp;
@@ -43,7 +43,6 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.checkbox.MaterialCheckBox;
 
-import java.io.File;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -275,7 +274,7 @@ public class OneKeySyncDialog extends BaseBottomSheetDialog implements SyncDevic
     private void updateDevice(TextView name, TextView host, ImageView icon, Device device) {
         name.setText(device.getName());
         host.setText(device.getHost());
-        icon.setImageResource(device.isLeanback() ? R.drawable.ic_sync_tv : R.drawable.ic_sync_phone);
+        icon.setImageResource(device.isDlnaTv() ? R.drawable.ic_sync_tv : R.drawable.ic_sync_phone);
     }
 
     private void updateDirection() {

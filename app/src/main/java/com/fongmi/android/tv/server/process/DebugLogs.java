@@ -2,18 +2,20 @@ package com.fongmi.android.tv.server.process;
 
 import android.text.TextUtils;
 
-import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.bean.AiConfig;
 import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.server.impl.Process;
 import com.fongmi.android.tv.service.AiLogDiagnosisService;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.core.setting.SettingSource;
+import com.fongmi.android.tv.setting.SettingKeys;
 import com.github.catvod.crawler.DebugLogStore;
 import com.github.catvod.crawler.diagnostics.DiagnosticLogBuffer;
 import com.github.catvod.crawler.diagnostics.DiagnosticReport;
 import com.github.catvod.crawler.diagnostics.DiagnosticAccess;
 import com.github.catvod.crawler.diagnostics.DiagnosticCapture;
 import com.fongmi.android.tv.player.DiagnosticControls;
+import com.fongmi.android.tv.core.AppContext;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonObject;
 
@@ -65,7 +67,7 @@ public class DebugLogs implements Process {
 
     private Response mpd() {
         try {
-            File file = new File(App.get().getCacheDir(), "youtube-mpd.xml");
+            File file = new File(AppContext.current().context().getCacheDir(), "youtube-mpd.xml");
             return noCache(NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "application/dash+xml", new FileInputStream(file), file.length()), null);
         } catch (Exception e) {
             return noCache(NanoHTTPD.newFixedLengthResponse(Response.Status.NOT_FOUND, NanoHTTPD.MIME_PLAINTEXT, "MPD unavailable"), null);
@@ -87,7 +89,7 @@ public class DebugLogs implements Process {
     }
 
     private Response diagnose() {
-        String result = new AiLogDiagnosisService(AiConfig.objectFrom(Setting.getAiConfig())).diagnose(DebugLogStore.text());
+        String result = new AiLogDiagnosisService(AiConfig.objectFrom(SettingSource.current().getString(SettingKeys.AI_CONFIG, ""))).diagnose(DebugLogStore.text());
         String html = "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>AI诊断</title><style>" + css() + "</style></head><body>"
                 + "<main><header class=\"console-head\"><div class=\"brand\"><h1>AI诊断</h1></div><div class=\"primary-actions\"><a class=\"action\" href=\"/debug/logs\">返回日志</a><a class=\"action\" href=\"/debug/logs.txt\" download=\"webhtv-debug-log.txt\">下载日志</a></div></header>"
                 + "<pre class=\"fallback\">" + escape(result) + "</pre></main></body></html>";

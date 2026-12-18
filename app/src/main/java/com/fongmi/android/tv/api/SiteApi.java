@@ -13,14 +13,14 @@ import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.event.CatWebEvent;
-import com.fongmi.android.tv.player.Source;
+import com.fongmi.android.tv.api.source.Source;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.SiteHealthStore;
 import com.fongmi.android.tv.utils.PushParser;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Sniffer;
 import com.fongmi.android.tv.utils.VodDetailCache;
-import com.fongmi.android.tv.web.WebHomeInlineVodStore;
+import com.fongmi.android.tv.api.webhome.WebHomeInlineVodStore;
 import com.github.catvod.crawler.Spider;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.net.OkHttp;
@@ -189,7 +189,6 @@ public class SiteApi {
         cacheDetail(key, sourceKey, id, result, beforeSpider);
         return result;
     }
-
 
     /**
      * 把详情结果写进缓存，除非这条不该缓存。

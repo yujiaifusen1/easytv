@@ -24,7 +24,9 @@ public class ThemeControllerContractTest {
         String source = read("src/main/java/com/fongmi/android/tv/theme/ThemeController.java");
         assertTrue(source.contains("public static ThemeTokens resolveFromPreferences()"));
         assertTrue(source.contains("public static void applyFromPreferences(AppCompatActivity activity)"));
-        assertTrue(source.contains("Setting.getThemeColor()"));
+        // getThemeColor 在 T4-44 改为经 SettingSource（键名与默认值 -1 不变）；
+        // getWallColor 仍是门面方法，两处都断言其存在，判据不变。
+        assertTrue(source.contains("SettingSource.current().getInt(SettingKeys.THEME_COLOR, -1)"));
         assertTrue(source.contains("Setting.getWallColor()"));
         assertTrue(source.contains("ThemeSeed.WALLPAPER"));
         assertTrue(source.contains("ThemeSeed.EXPLICIT"));
@@ -39,19 +41,19 @@ public class ThemeControllerContractTest {
         assertTrue(controller.contains("AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM"));
         assertTrue(controller.contains("ThemeMode themeMode = currentThemeMode();"));
         assertTrue(read("src/main/java/com/fongmi/android/tv/App.java").contains("ThemeController.applyNightModeToApp();"));
-        for (String flavour : new String[]{"mobile", "leanback"}) {
-            String dialog = read("src/" + flavour + "/java/com/fongmi/android/tv/ui/dialog/AppearanceDialog.java");
-            assertTrue(dialog.contains("setting_theme_mode"));
-            assertTrue(dialog.contains("Setting.putThemeMode(mode);"));
-            assertTrue(dialog.contains("ThemeController.applyNightModeToApp();"));
-        }
+        // AppearanceDialog merged into main in batch 1.3: the two flavor copies asserted
+        // exactly the same three strings below, so one read of the merged file covers both.
+        String dialog = read("src/main/java/com/fongmi/android/tv/ui/dialog/AppearanceDialog.java");
+        assertTrue(dialog.contains("setting_theme_mode"));
+        assertTrue(dialog.contains("Setting.putThemeMode(mode);"));
+        assertTrue(dialog.contains("ThemeController.applyNightModeToApp();"));
         assertTrue(read("src/main/java/com/fongmi/android/tv/setting/Setting.java").contains("public static int getThemeMode()"));
     }
 
     @Test
     public void everyActivityAppliesThePersistedThemeSnapshot() throws Exception {
-        String mobile = read("src/mobile/java/com/fongmi/android/tv/ui/base/BaseActivity.java");
-        String leanback = read("src/leanback/java/com/fongmi/android/tv/ui/base/BaseActivity.java");
+        String mobile = read("src/main/java/com/fongmi/android/tv/ui/base/BaseActivity.java");
+        String leanback = read("src/main/java/com/fongmi/android/tv/ui/base/BaseActivity.java");
         assertTrue(mobile.contains("ThemeController.applyFromPreferences(this);"));
         assertTrue(leanback.contains("ThemeController.applyFromPreferences(this);"));
     }
@@ -74,19 +76,20 @@ public class ThemeControllerContractTest {
         String following = read("src/main/res/layout/activity_following.xml");
         // 追更页改为壁纸背景：根布局必须透明，靠半透明面板承载文字。
         assertFalse(following.contains("android:background=\"?attr/colorSurface\""));
-        assertTrue(following.contains("@drawable/shape_following_panel"));
-        assertTrue(following.contains("app:backgroundTint=\"?attr/colorPrimary\""));
-        assertTrue(following.contains("android:textColor=\"?attr/colorOnSurfaceVariant\""));
-        String card = read("src/leanback/java/com/fongmi/android/tv/ui/presenter/TmdbCastPresenter.java");
+        // c6 后追更页的主按钮与次级文字改走 following_* token（见 ADR-0017 追加二/七）：
+        // shape_following_panel 只定义未接线，故不再断言它。
+        assertTrue(following.contains("app:backgroundTint=\"@color/following_button_primary_bg\""));
+        assertTrue(following.contains("android:textColor=\"@color/following_text_secondary\""));
+        String card = read("src/main/java/com/fongmi/android/tv/ui/presenter/TmdbCastPresenter.java");
         assertTrue(card.contains("ThemeController.current()"));
         assertTrue(card.contains("tokens.colorSurfaceContainerHigh()"));
         // 焦点环已由前景 selector（?attr/tvFocusRing，取值 tv_item_focus_ring）统一绘制，
         // presenter 只维护常态描边与卡面 token；不再自己画焦点描边以免双重描边。
         assertFalse(card.contains("tokens.colorFocus()"));
         assertTrue(card.contains("STROKE_NORMAL"));
-        String video = read("src/leanback/java/com/fongmi/android/tv/ui/presenter/TmdbVideoPresenter.java");
+        String video = read("src/main/java/com/fongmi/android/tv/ui/presenter/TmdbVideoPresenter.java");
         assertTrue(video.contains("selector_tmdb_media_focus"));
-        String dialog = read("src/mobile/java/com/fongmi/android/tv/ui/dialog/AppearanceDialog.java");
+        String dialog = read("src/main/java/com/fongmi/android/tv/ui/dialog/AppearanceDialog.java");
         // 行的底色/描边与两个文字色必须来自同一个调色板：此前行底是固定浅色
         // selector_git_cloud_card，而文字已跟随 ThemeController.current()，在 TV 深色表上
         // 实测 1.16:1 / 1.36:1。现在两者都经由 AppearanceRowTheme 取当前 token。
@@ -99,7 +102,7 @@ public class ThemeControllerContractTest {
     @Test
     public void snapshotIsResolvedBeforeTheFirstContentView() throws Exception {
         for (String flavour : new String[]{"mobile", "leanback"}) {
-            String source = read("src/" + flavour + "/java/com/fongmi/android/tv/ui/base/BaseActivity.java");
+            String source = read("src/main/java/com/fongmi/android/tv/ui/base/BaseActivity.java");
             int apply = source.indexOf("ThemeController.applyFromPreferences(this);");
             int content = source.indexOf("setContentView(");
             assertTrue(flavour + " must apply the persisted snapshot", apply > 0);
@@ -126,7 +129,7 @@ public class ThemeControllerContractTest {
     public void ordinaryUiNightDecisionComesFromTheThemeController() throws Exception {
         String controller = read("src/main/java/com/fongmi/android/tv/theme/ThemeController.java");
         assertTrue(controller.contains("public static boolean isNight(Context context)"));
-        String chrome = read("src/mobile/java/com/fongmi/android/tv/ui/activity/WebHomeChromeController.java");
+        String chrome = read("src/main/java/com/fongmi/android/tv/ui/activity/WebHomeChromeController.java");
         assertTrue(chrome.contains("ThemeController.isNight(activity)"));
         assertFalse(chrome.contains("UI_MODE_NIGHT_MASK"));
     }
@@ -145,7 +148,7 @@ public class ThemeControllerContractTest {
     public void tvDefaultsToDarkWhileMobileKeepsFollowingTheSystem() throws Exception {
         String controller = read("src/main/java/com/fongmi/android/tv/theme/ThemeController.java");
         assertTrue("TV 默认必须落到深色：follow-system 分支要按 flavour 分流",
-                controller.contains("Util.isLeanback()")
+                controller.contains("DeviceModePolicy.current().isTv()")
                         && controller.contains("AppCompatDelegate.MODE_NIGHT_YES")
                         && controller.contains("AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM"));
         // 显式选择仍然优先（浅色/深色都能生效）

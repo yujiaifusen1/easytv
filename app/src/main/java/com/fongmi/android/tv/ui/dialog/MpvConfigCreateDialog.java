@@ -21,16 +21,15 @@ import androidx.viewbinding.ViewBinding;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.databinding.DialogMpvConfigCreateBinding;
-import com.fongmi.android.tv.player.mpv.MpvConfigStore;
+import com.fongmi.android.tv.core.mpvconf.MpvConfigStore;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
-import com.fongmi.android.tv.utils.FileChooser;
+import com.fongmi.android.tv.ui.helper.FileChooser;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
-import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.textfield.TextInputEditText;
-import com.google.android.material.switchmaterial.SwitchMaterial;
 
 public class MpvConfigCreateDialog extends BaseAlertDialog {
 
@@ -139,14 +138,14 @@ public class MpvConfigCreateDialog extends BaseAlertDialog {
             return true;
         });
         binding.name.setOnEditorActionListener((view, actionId, event) -> {
-            if (!Util.isLeanback()) return false;
+            if (!DeviceModePolicy.current().isTv()) return false;
             binding.textOption.requestFocus();
             return true;
         });
     }
 
     private void setupTvFocus() {
-        if (!Util.isLeanback()) return;
+        if (!DeviceModePolicy.current().isTv()) return;
         tvFocusable(binding.close);
         tvFocusable(binding.name);
         tvFocusable(binding.textOption);
@@ -208,7 +207,7 @@ public class MpvConfigCreateDialog extends BaseAlertDialog {
         binding.scriptCode.setText(shortCode);
         binding.scriptCode.setSelection(binding.scriptCode.length());
         updateScriptStats(shortCode);
-        if (Util.isLeanback()) {
+        if (DeviceModePolicy.current().isTv()) {
             tvFocusable(binding.close);
             tvFocusable(binding.name);
             tvFocusable(binding.buttonEnabled);
@@ -258,7 +257,7 @@ public class MpvConfigCreateDialog extends BaseAlertDialog {
         triggerId = triggerIdFor(MpvConfigStore.normalizeScriptTrigger(binding.buttonEnabled.isChecked(),
                 sourceButton == null ? null : sourceButton.trigger));
         binding.triggerGroup.check(triggerId);
-        if (Util.isLeanback()) {
+        if (DeviceModePolicy.current().isTv()) {
             tvFocusable(binding.close);
             tvFocusable(binding.name);
             tvFocusable(binding.scriptEnabled);
@@ -334,12 +333,6 @@ public class MpvConfigCreateDialog extends BaseAlertDialog {
         binding.scriptButtonPanel.setVisibility(View.GONE);
     }
 
-    private void enterScriptButtonEditor() {
-        scriptButtonMode = true;
-        setupScriptButton();
-        binding.name.requestFocus();
-    }
-
     private void onTriggerChecked(MaterialButtonToggleGroup group, int checkedId, boolean isChecked) {
         if (!MpvConfigStore.TARGET_SCRIPTS.equals(target) || !isChecked || checkedId == triggerId) return;
         if (!binding.buttonEnabled.isChecked() && checkedId != R.id.triggerStartup) {
@@ -366,7 +359,7 @@ public class MpvConfigCreateDialog extends BaseAlertDialog {
     }
 
     private void updateScriptTriggerFocus() {
-        if (!Util.isLeanback()) return;
+        if (!DeviceModePolicy.current().isTv()) return;
         boolean enabled = binding.buttonEnabled.isChecked();
         binding.triggerClick.setFocusable(enabled);
         binding.triggerLong.setFocusable(enabled);
@@ -490,7 +483,7 @@ public class MpvConfigCreateDialog extends BaseAlertDialog {
     private void importUrl() {
         String url = binding.url.getText() == null ? "" : binding.url.getText().toString().trim();
         if (!isHttpUrl(url)) {
-            binding.urlLayout.setError(getString(R.string.mpv_config_url_invalid));
+            binding.urlLayout.setError(getString(com.fongmi.android.tv.core.R.string.mpv_config_url_invalid));
             binding.url.requestFocus();
             return;
         }
@@ -513,7 +506,7 @@ public class MpvConfigCreateDialog extends BaseAlertDialog {
         if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
         String path = FileChooser.getPathFromUri(result.getData().getData());
         if (TextUtils.isEmpty(path)) {
-            Notify.show(R.string.mpv_config_file_invalid);
+            Notify.show(com.fongmi.android.tv.core.R.string.mpv_config_file_invalid);
             return;
         }
         String name = binding == null ? "" : name();
@@ -542,7 +535,7 @@ public class MpvConfigCreateDialog extends BaseAlertDialog {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         window.setAttributes(params);
         window.setLayout(params.width, WindowManager.LayoutParams.WRAP_CONTENT);
-        if (Util.isLeanback()) {
+        if (DeviceModePolicy.current().isTv()) {
             if (scriptButtonMode || scriptSettingsMode) binding.name.post(() -> binding.name.requestFocus());
             else binding.textOption.post(() -> binding.textOption.requestFocus());
         }

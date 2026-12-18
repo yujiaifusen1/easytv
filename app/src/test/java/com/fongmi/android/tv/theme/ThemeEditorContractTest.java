@@ -175,16 +175,18 @@ public class ThemeEditorContractTest {
     @Test
     public void dialogsExposeTheSharedEditorWithoutLegacyColorOnlyPath() throws Exception {
         for (String flavour : new String[]{"mobile", "leanback"}) {
-            String dialog = read("src/" + flavour + "/java/com/fongmi/android/tv/ui/dialog/ThemeDialog.java");
+            String dialog = read("src/main/java/com/fongmi/android/tv/ui/dialog/" + ("leanback".equals(flavour) ? "tv" : "phone") + "/ThemeDialog.java");
             assertTrue(flavour, dialog.contains("ThemeEditor.load()"));
             assertTrue(flavour, dialog.contains("ThemePreviewView.createPanel"));
             assertTrue(flavour, dialog.contains("ThemeColorPickerDialog.create"));
             assertTrue(flavour, dialog.contains("editor.apply()"));
             assertTrue(flavour, dialog.contains("editor.reset()"));
             assertFalse("the old 14-swatch dialog must be gone", dialog.contains("private static final int[] COLORS"));
-            String appearance = read("src/" + flavour + "/java/com/fongmi/android/tv/ui/dialog/AppearanceDialog.java");
-            assertFalse(flavour + " must not write theme_color directly", appearance.contains("Setting.putThemeColor("));
         }
+        // AppearanceDialog merged into main in batch 1.3, so it is asserted once instead of
+        // once per flavor (see ADR-0010: ThemeDialog itself stays split, hence the loop above).
+        String appearance = read("src/main/java/com/fongmi/android/tv/ui/dialog/AppearanceDialog.java");
+        assertFalse("must not write theme_color directly", appearance.contains("Setting.putThemeColor("));
     }
 
     @Test
@@ -220,8 +222,8 @@ public class ThemeEditorContractTest {
                 .compile("(?:([A-Za-z_][\\w]*)\\s*=\\s*)?new\\s+(?:android\\.widget\\.)?(TextView|EditText|Button)\\(");
         for (String path : new String[]{
                 "src/main/java/com/fongmi/android/tv/theme/ThemeColorPickerDialog.java",
-                "src/mobile/java/com/fongmi/android/tv/ui/dialog/ThemeDialog.java",
-                "src/leanback/java/com/fongmi/android/tv/ui/dialog/ThemeDialog.java"}) {
+                "src/main/java/com/fongmi/android/tv/ui/dialog/phone/ThemeDialog.java",
+                "src/main/java/com/fongmi/android/tv/ui/dialog/tv/ThemeDialog.java"}) {
             String source = read(path);
             java.util.regex.Matcher m = construction.matcher(source);
             while (m.find()) {

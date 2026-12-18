@@ -7,7 +7,7 @@ import androidx.annotation.Nullable;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Site;
-import com.fongmi.android.tv.player.PlayerManager;
+import com.fongmi.android.tv.playstate.PlaybackStateView;
 
 import java.lang.ref.WeakReference;
 import java.util.UUID;
@@ -15,19 +15,19 @@ import java.util.UUID;
 public final class PlaybackRuntime {
 
     private static volatile History currentHistory;
-    private static volatile WeakReference<PlayerManager> currentPlayer = new WeakReference<>(null);
+    private static volatile WeakReference<PlaybackStateView> currentPlayer = new WeakReference<>(null);
     private static String sessionId;
     private static String sessionSignature;
 
     private PlaybackRuntime() {
     }
 
-    static void setPlayer(@Nullable PlayerManager player) {
+    static void setPlayer(@Nullable PlaybackStateView player) {
         currentPlayer = new WeakReference<>(player);
     }
 
-    static PlayerManager playerFor(String historyKey) {
-        PlayerManager player = currentPlayer.get();
+    static PlaybackStateView playerFor(String historyKey) {
+        PlaybackStateView player = currentPlayer.get();
         if (player == null || player.isReleased()) return null;
         String key = player.getKey();
         return TextUtils.isEmpty(historyKey) || TextUtils.equals(key, historyKey) ? player : null;
@@ -45,7 +45,7 @@ public final class PlaybackRuntime {
     static History currentHistoryFor(@Nullable String historyKey) {
         History history = currentHistory();
         if (history == null) return null;
-        if (!TextUtils.isEmpty(historyKey) && !TextUtils.equals(history.getKey(), historyKey)) return null;
+        if (!TextUtils.isEmpty(historyKey) && !TextUtils.equals(history.identity(), historyKey)) return null;
         return history;
     }
 
@@ -75,9 +75,19 @@ public final class PlaybackRuntime {
 
     public record SiteIdentity(String siteKey, String siteName, String siteDomain) {}
 
+    /** Published so api can read the live site identity without importing this package. */
+    static {
+        com.fongmi.android.tv.api.config.AdBlockStatsStore.playbackSiteIdentity =
+                new com.fongmi.android.tv.api.config.AdBlockStatsStore.PlaybackSiteIdentity() {
+                    @Override public String siteKey(String d) { return currentSiteIdentity(d).siteKey(); }
+                    @Override public String siteName(String d) { return currentSiteIdentity(d).siteName(); }
+                    @Override public String siteDomain(String d) { return currentSiteIdentity(d).siteDomain(); }
+                };
+    }
+
     public record PlaybackIdentity(String vodName, String lineName, String episodeName) {}
 
-    static synchronized String ensureSession(History history) {
+    static synchronized String ensureSession(com.fongmi.android.tv.bean.HistoryView history) {
         String signature = signature(history);
         if (TextUtils.isEmpty(sessionId) || !TextUtils.equals(sessionSignature, signature)) {
             sessionId = UUID.randomUUID().toString();
@@ -95,9 +105,9 @@ public final class PlaybackRuntime {
         sessionSignature = null;
     }
 
-    private static String signature(History history) {
+    private static String signature(com.fongmi.android.tv.bean.HistoryView history) {
         if (history == null) return "";
-        return safe(history.getKey()) + '\n' + safe(history.getVodFlag()) + '\n' + safe(history.getVodRemarks());
+        return safe(history.identity()) + '\n' + safe(history.getVodFlag()) + '\n' + safe(history.getVodRemarks());
     }
 
     private static String safe(String value) {

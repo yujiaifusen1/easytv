@@ -19,15 +19,18 @@ import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.remote.RemoteStore;
 import com.fongmi.android.tv.server.Nano;
 import com.fongmi.android.tv.server.impl.Process;
-import com.fongmi.android.tv.service.ManageService;
+import com.fongmi.android.tv.server.ManageService;
 import com.fongmi.android.tv.setting.CustomCspSetting;
 import com.fongmi.android.tv.setting.ProxySetting;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.setting.SettingKeys;
+import com.fongmi.android.tv.core.setting.SettingSource;
 import com.fongmi.android.tv.utils.LoginStateSync;
-import com.fongmi.android.tv.utils.MpvConfigSync;
+import com.fongmi.android.tv.core.mpvconf.MpvConfigSync;
 import com.fongmi.android.tv.utils.ProgressRequestBody;
-import com.fongmi.android.tv.utils.ScanTask;
+import com.fongmi.android.tv.server.ScanTask;
 import com.fongmi.android.tv.utils.SyncFiles;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Path;
@@ -115,7 +118,7 @@ public class Manage implements Process {
     }
 
     private Response session(Map<String, String> params) {
-        if (bool(params.get("stop"), false)) ManageService.stop(App.get());
+        if (bool(params.get("stop"), false)) ManageService.stop(AppContext.current().context());
         else if (bool(params.get("close"), false)) ManageService.closeSoon();
         else ManageService.touch();
         JsonObject object = new JsonObject();
@@ -123,10 +126,10 @@ public class Manage implements Process {
         object.addProperty("serverRunning", com.fongmi.android.tv.server.Server.get().isRunning());
         object.addProperty("localUrl", ManageService.getLocalUrl());
         object.addProperty("lanUrl", ManageService.getLanUrl());
-        object.addProperty("batteryOptimized", !ManageService.isIgnoringBatteryOptimizations(App.get()));
-        object.addProperty("backgroundSettingsNeeded", ManageService.shouldOpenBackgroundPowerSettings(App.get()));
+        object.addProperty("batteryOptimized", !ManageService.isIgnoringBatteryOptimizations(AppContext.current().context()));
+        object.addProperty("backgroundSettingsNeeded", ManageService.shouldOpenBackgroundPowerSettings(AppContext.current().context()));
         object.addProperty("backgroundGuided", ManageService.isBackgroundPowerGuided());
-        object.addProperty("backgroundGuide", ManageService.getBackgroundPowerGuide(App.get()));
+        object.addProperty("backgroundGuide", ManageService.getBackgroundPowerGuide(AppContext.current().context()));
         object.addProperty("wakeLock", ManageService.isWakeLockHeld());
         object.addProperty("wifiLock", ManageService.isWifiLockHeld());
         object.addProperty("lastAccess", ManageService.getLastAccess());
@@ -138,12 +141,12 @@ public class Manage implements Process {
     private Response backgroundSettings(IHTTPSession session) throws IOException {
         String target = session.getParms().get("target");
         if (!TextUtils.isEmpty(target)) return forwardTo(session, "/manage/background/settings");
-        boolean opened = ManageService.openBackgroundPowerSettings(App.get());
+        boolean opened = ManageService.openBackgroundPowerSettings(AppContext.current().context());
         JsonObject object = new JsonObject();
         object.addProperty("opened", opened);
-        object.addProperty("backgroundSettingsNeeded", ManageService.shouldOpenBackgroundPowerSettings(App.get()));
-        object.addProperty("batteryOptimized", !ManageService.isIgnoringBatteryOptimizations(App.get()));
-        object.addProperty("guide", ManageService.getBackgroundPowerGuide(App.get()));
+        object.addProperty("backgroundSettingsNeeded", ManageService.shouldOpenBackgroundPowerSettings(AppContext.current().context()));
+        object.addProperty("batteryOptimized", !ManageService.isIgnoringBatteryOptimizations(AppContext.current().context()));
+        object.addProperty("guide", ManageService.getBackgroundPowerGuide(AppContext.current().context()));
         return json(object);
     }
 
@@ -309,9 +312,9 @@ public class Manage implements Process {
     }
 
     private Response syncPaths(Map<String, String> params) {
-        if (params.containsKey("paths")) Setting.putSyncPaths(SyncFiles.getPathsText(SyncFiles.getPaths(params.get("paths"))));
+        if (params.containsKey("paths")) SettingSource.current().put(SettingKeys.SYNC_PATHS, SyncFiles.getPathsText(SyncFiles.getPaths(params.get("paths"))));
         JsonObject object = new JsonObject();
-        List<String> paths = SyncFiles.getPaths(Setting.getSyncPaths());
+        List<String> paths = SyncFiles.getPaths(SettingSource.current().getString(SettingKeys.SYNC_PATHS, "TV\nTVBox\nTVData"));
         object.add("paths", array(paths));
         object.addProperty("text", SyncFiles.getPathsText(paths));
         return json(object);
@@ -514,10 +517,10 @@ public class Manage implements Process {
     }
 
     private Response detectSyncPaths() {
-        Set<String> detected = new LinkedHashSet<>(SyncFiles.getPaths(Setting.getSyncPaths()));
+        Set<String> detected = new LinkedHashSet<>(SyncFiles.getPaths(SettingSource.current().getString(SettingKeys.SYNC_PATHS, "TV\nTVBox\nTVData")));
         for (int type = 0; type <= 2; type++) for (Config config : Config.getAll(type)) addConfiguredPath(detected, config.getUrl());
         List<String> paths = detected.stream().toList();
-        Setting.putSyncPaths(SyncFiles.getPathsText(paths));
+        SettingSource.current().put(SettingKeys.SYNC_PATHS, SyncFiles.getPathsText(paths));
         JsonObject object = new JsonObject();
         object.add("paths", array(paths));
         object.addProperty("text", SyncFiles.getPathsText(paths));
@@ -735,20 +738,20 @@ public class Manage implements Process {
 
     private Response proxy(Map<String, String> params) {
         if (params.containsKey("enabled") || params.containsKey("url") || params.containsKey("rules")) {
-            boolean enabled = bool(params.get("enabled"), Setting.isShellProxy());
-            String url = params.getOrDefault("url", Setting.getShellProxyUrl());
-            String rules = params.getOrDefault("rules", Setting.getShellProxyRules());
+            boolean enabled = bool(params.get("enabled"), SettingSource.current().getBoolean(SettingKeys.SHELL_PROXY, false));
+            String url = params.getOrDefault("url", SettingSource.current().getString(SettingKeys.SHELL_PROXY_URL, ""));
+            String rules = params.getOrDefault("rules", SettingSource.current().getString(SettingKeys.SHELL_PROXY_RULES, ""));
             if (enabled && !ProxySetting.isValidRules(rules, url)) return Nano.error(Status.BAD_REQUEST, "Invalid proxy rules");
             if (!enabled) Setting.putShellProxy(false);
             Setting.putShellProxyConfig(url, rules);
             if (enabled) Setting.putShellProxy(true);
         }
         JsonObject object = new JsonObject();
-        object.addProperty("enabled", Setting.isShellProxy());
-        object.addProperty("url", Setting.getShellProxyUrl());
-        object.addProperty("rules", Setting.getShellProxyRules());
+        object.addProperty("enabled", SettingSource.current().getBoolean(SettingKeys.SHELL_PROXY, false));
+        object.addProperty("url", SettingSource.current().getString(SettingKeys.SHELL_PROXY_URL, ""));
+        object.addProperty("rules", SettingSource.current().getString(SettingKeys.SHELL_PROXY_RULES, ""));
         object.addProperty("count", ProxySetting.count());
-        object.addProperty("valid", ProxySetting.isValidRules(Setting.getShellProxyRules(), Setting.getShellProxyUrl()));
+        object.addProperty("valid", ProxySetting.isValidRules(SettingSource.current().getString(SettingKeys.SHELL_PROXY_RULES, ""), SettingSource.current().getString(SettingKeys.SHELL_PROXY_URL, "")));
         return json(object);
     }
 

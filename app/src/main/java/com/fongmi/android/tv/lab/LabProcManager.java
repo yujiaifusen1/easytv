@@ -1,6 +1,6 @@
 package com.fongmi.android.tv.lab;
 
-import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.core.AppContext;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
@@ -44,7 +44,7 @@ public final class LabProcManager {
     }
 
     private static File stateFile() {
-        return new File(App.get().getFilesDir(), "lab_process_state.json");
+        return new File(AppContext.current().context().getFilesDir(), "lab_process_state.json");
     }
 
     private static File pidFile(String key) {
@@ -197,14 +197,6 @@ public final class LabProcManager {
         return false;
     }
 
-    public static int recoveredCount() {
-        int count = 0;
-        for (String key : trackedKeys()) {
-            if (recoveredAlive(key)) count++;
-        }
-        return count;
-    }
-
     public static List<String> recoveredKeys() {
         List<String> keys = new ArrayList<>();
         for (String key : trackedKeys()) {
@@ -284,23 +276,6 @@ public final class LabProcManager {
             String[] fields = stat.substring(end + 2).trim().split("\\s+");
             if (fields.length < 2) return -1;
             return Integer.parseInt(fields[1]);
-        } catch (Exception e) {
-            return -1;
-        }
-    }
-
-    private static int pgidOf(int pid) {
-        return pgrpOf(pid);
-    }
-
-    private static int pgrpOf(int pid) {
-        try {
-            String stat = new String(java.nio.file.Files.readAllBytes(new File("/proc/" + pid + "/stat").toPath()), java.nio.charset.StandardCharsets.UTF_8);
-            int end = stat.lastIndexOf(')');
-            if (end < 0 || end + 2 >= stat.length()) return -1;
-            String[] fields = stat.substring(end + 2).trim().split("\\s+");
-            if (fields.length < 3) return -1;
-            return Integer.parseInt(fields[2]);
         } catch (Exception e) {
             return -1;
         }

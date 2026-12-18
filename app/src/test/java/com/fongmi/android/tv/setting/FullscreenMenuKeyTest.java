@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 /**
  * 「全屏菜单键」新增「下一集」取值的源契约回归：三语言数组必须同长，
@@ -62,7 +63,7 @@ public class FullscreenMenuKeyTest {
         String source = read(main("java", "com", "fongmi", "android", "tv", "ui", "activity", "TmdbDetailActivity.java"));
 
         String branch = window(source,
-                "if (KeyUtil.isMenuKey(event) && (inlineFullscreen || isInlineControlsVisible())) {", 600);
+                "if (KeyUtil.isMenuKey(event) && (inlineState.fullscreen || isInlineControlsVisible())) {", 600);
         assertTrue("the inline player must dispatch the new option", branch.contains("FULLSCREEN_MENU_KEY_NEXT_EPISODE"));
         assertTrue("the inline player must reuse its null-safe next-episode path", branch.contains("checkInlineNext();"));
     }
@@ -95,11 +96,15 @@ public class FullscreenMenuKeyTest {
         return root().resolve(Path.of("src", "main", String.join("/", rest)));
     }
 
+    /** TV 侧源码；c6 后裸名是转发壳，实现带 Tv 后缀。 */
     private static Path leanback(String... rest) {
-        return root().resolve(Path.of("src", "leanback", String.join("/", rest)));
+        return com.fongmi.android.tv.testutil.SourcePaths.resolveForSide(
+                "src/main/" + String.join("/", rest), "leanback");
     }
 
+    /** 读文件；路径不存在时交给 SourcePaths 补 Tv/Phone 后缀（见 sourcePath 的注释）。 */
     private static String read(Path path) throws Exception {
+        if (!Files.exists(path)) path = SourcePaths.resolve(path.toString());
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
     }
 

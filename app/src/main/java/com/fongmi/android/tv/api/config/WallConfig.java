@@ -6,15 +6,16 @@ import android.media.MediaMetadataRetriever;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
-import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.bean.Config;
 import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.impl.Callback;
-import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.core.setting.SettingSource;
+import com.fongmi.android.tv.setting.SettingKeys;
 import com.fongmi.android.tv.utils.Download;
 import com.fongmi.android.tv.utils.FileUtil;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.UrlUtil;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.utils.Path;
 
 import java.io.File;
@@ -91,8 +92,8 @@ public class WallConfig extends BaseConfig {
         int type = wallType(file);
         setSnapshot(file);
         if (!preserveSelection) {
-            Setting.putWall(0);
-            Setting.putWallType(type);
+            SettingSource.current().put(SettingKeys.WALL, 0);
+            SettingSource.current().put(SettingKeys.WALL_TYPE, type);
         }
     }
 
@@ -114,7 +115,7 @@ public class WallConfig extends BaseConfig {
     }
 
     private void setSnapshot(File file) throws Throwable {
-        Bitmap bitmap = Glide.with(App.get()).asBitmap().frame(0).load(file).override(ResUtil.getScreenWidth(), ResUtil.getScreenHeight()).skipMemoryCache(true).diskCacheStrategy(DiskCacheStrategy.NONE).submit().get();
+        Bitmap bitmap = Glide.with(AppContext.current().context()).asBitmap().frame(0).load(file).override(ResUtil.getScreenWidth(), ResUtil.getScreenHeight()).skipMemoryCache(true).diskCacheStrategy(DiskCacheStrategy.NONE).submit().get();
         try (FileOutputStream fos = new FileOutputStream(FileUtil.getWallCache())) {
             bitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
         } finally {

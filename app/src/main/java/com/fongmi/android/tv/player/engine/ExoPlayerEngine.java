@@ -23,7 +23,7 @@ import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.bean.Track;
 import com.fongmi.android.tv.player.AudioPlaybackDiagnostics;
-import com.fongmi.android.tv.player.PlaybackTrace;
+import com.fongmi.android.tv.trace.PlaybackTrace;
 import com.fongmi.android.tv.player.PlaybackResourceClassifier;
 import com.fongmi.android.tv.player.audio.PlaybackMediaClock;
 import com.fongmi.android.tv.player.audio.PlaybackMediaSignalHub;
@@ -50,6 +50,7 @@ import com.fongmi.android.tv.setting.ExoPerformanceSetting;
 import com.fongmi.android.tv.setting.PlaybackPerformanceSetting;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.utils.ResUtil;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.crawler.SpiderDebug;
 
 import java.util.ArrayList;
@@ -189,7 +190,7 @@ public class ExoPlayerEngine implements PlayerEngine {
         this.mediaSignals = mediaSignals;
         this.mediaClock = mediaClock;
         this.decoderRuntimeSession = ExoDecoderRuntimeProfiles.process().newSession();
-        this.compressedAudioDirectPolicy = new ExoCompressedAudioDirectPolicy(App.get());
+        this.compressedAudioDirectPolicy = new ExoCompressedAudioDirectPolicy(AppContext.current().context());
         this.compressedAudioDirectPolicy.setInitializationFailureListener(
                 this::onVendorDirectInitializationFailure);
         this.dolbyVisionPlaybackState = new ExoDolbyVisionPlaybackState();
@@ -205,7 +206,7 @@ public class ExoPlayerEngine implements PlayerEngine {
         this.frameSchedulingOutput = ExoDecoderRuntimeProfiles.currentOutput(
                 ExoUtil.isTunnelingEnabled(decode, false));
         MediaSourceFactory.acquireCacheSession();
-        this.assSession = ExoAssSession.createIfEnabled(App.get(), ExoUtil.isTunnelingEnabled(decode, false));
+        this.assSession = ExoAssSession.createIfEnabled(AppContext.current().context(), ExoUtil.isTunnelingEnabled(decode, false));
         this.subtitleSession = new ExoSubtitleSession();
         try {
             this.player = ExoUtil.buildPlayer(
@@ -297,7 +298,7 @@ public class ExoPlayerEngine implements PlayerEngine {
                 PlaybackPerformanceSetting.isDv7Hdr10FallbackEnabled();
         frameSchedulingOutput = ExoDecoderRuntimeProfiles.currentOutput(
                 tunnelingEnabledForSession);
-        assSession = ExoAssSession.createIfEnabled(App.get(), tunnelingEnabledForSession);
+        assSession = ExoAssSession.createIfEnabled(AppContext.current().context(), tunnelingEnabledForSession);
         subtitleSession = new ExoSubtitleSession();
         player = ExoUtil.buildPlayer(
                 decode,

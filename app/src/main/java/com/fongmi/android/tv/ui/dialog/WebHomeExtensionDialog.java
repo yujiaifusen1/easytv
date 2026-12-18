@@ -39,13 +39,13 @@ import com.fongmi.android.tv.databinding.DialogWebHomeExtensionBinding;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.ui.custom.SettingClipboardOverlay;
-import com.fongmi.android.tv.utils.FileChooser;
+import com.fongmi.android.tv.ui.helper.FileChooser;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.web.HomeWebController;
-import com.fongmi.android.tv.web.ext.WebHomeExtension;
-import com.fongmi.android.tv.web.ext.WebHomeExtensionRegistry;
-import com.fongmi.android.tv.web.ext.WebHomeExtensionSourceStore;
+import com.fongmi.android.tv.api.webhome.WebHomeExtension;
+import com.fongmi.android.tv.api.webhome.WebHomeExtensionRegistry;
+import com.fongmi.android.tv.api.webhome.WebHomeExtensionSourceStore;
 import com.github.catvod.utils.Path;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -590,12 +590,6 @@ public class WebHomeExtensionDialog extends BaseAlertDialog {
         }
     }
 
-    private String currentFormSourcesJson() {
-        JsonArray array = new JsonArray();
-        for (SourceEditor editor : editors) array.add(sourceJson(editor));
-        return new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(array);
-    }
-
     private String currentSourcesJson() {
         JsonArray array = new JsonArray();
         for (WebHomeExtensionSourceStore.Entry source : WebHomeExtensionSourceStore.list()) array.add(sourceJson(source));
@@ -649,16 +643,6 @@ public class WebHomeExtensionDialog extends BaseAlertDialog {
         String match = matchValue(editor);
         if (WebHomeExtensionSourceStore.SOURCE_TYPE_LINK.equals(sourceType)) WebHomeExtensionSourceStore.saveLink(source.getId(), inputText(editor.name), runAt(editor.runAtGroup, editor.startId, editor.idleId), inputText(editor.link), match, source.isEnabled(), "");
         else WebHomeExtensionSourceStore.saveCodeMeta(source.getId(), inputText(editor.name), runAt(editor.runAtGroup, editor.startId, editor.idleId), match, inputText(editor.code), source.isEnabled(), "", sourceType);
-    }
-
-    private void saveFormFields(WebHomeExtensionSourceStore.Entry source, String sourceType, TextInputEditText name, String runAt, TextInputEditText link, TextInputEditText code, TextInputEditText match) {
-        try {
-            if (WebHomeExtensionSourceStore.SOURCE_TYPE_LINK.equals(sourceType)) WebHomeExtensionSourceStore.saveLink(source.getId(), inputText(name), runAt, inputText(link), inputText(match), source.isEnabled(), currentSiteKey(source));
-            else WebHomeExtensionSourceStore.saveCodeMeta(source.getId(), inputText(name), runAt, inputText(match), inputText(code), source.isEnabled(), currentSiteKey(source), sourceType);
-            onSourceSaved();
-        } catch (Throwable e) {
-            Notify.show(errorText(e));
-        }
     }
 
     private MaterialButtonToggleGroup toggleGroup() {

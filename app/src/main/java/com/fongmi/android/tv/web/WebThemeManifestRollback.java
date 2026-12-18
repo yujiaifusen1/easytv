@@ -2,7 +2,6 @@ package com.fongmi.android.tv.web;
 
 import android.content.Context;
 
-import com.fongmi.android.tv.BuildConfig;
 
 import java.io.IOException;
 
@@ -28,7 +27,7 @@ public final class WebThemeManifestRollback {
     public static Action action(Context context, String manifestUrl) {
         if (context == null || !supports(manifestUrl)) return Action.NONE;
         return fromLoader(WebThemeManifestLoader.rollbackAction(
-                context, manifestUrl, BuildConfig.FLAVOR_mode));
+                context, manifestUrl, com.fongmi.android.tv.device.DeviceModePolicy.current().flavorName()));
     }
 
     public static boolean apply(Context context, String manifestUrl, Action action) throws IOException {
@@ -36,7 +35,7 @@ public final class WebThemeManifestRollback {
                 || action == null || action == Action.NONE) return false;
         WebThemeManifestLoader.RollbackAction loaderAction = toLoader(action);
         WebThemeManifestLoader.LoadResult result = WebThemeManifestLoader.applyRollbackAction(
-                context, manifestUrl, BuildConfig.FLAVOR_mode, loaderAction);
+                context, manifestUrl, com.fongmi.android.tv.device.DeviceModePolicy.current().flavorName(), loaderAction);
         return action == Action.ROLLBACK ? result.usedRollback() : result.activationPending();
     }
 

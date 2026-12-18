@@ -5,7 +5,6 @@ import android.content.Context;
 import android.os.Build;
 import android.webkit.WebView;
 
-import com.fongmi.android.tv.App;
 import com.github.catvod.Init;
 import com.github.catvod.utils.Path;
 
@@ -58,7 +57,8 @@ public final class OriginSessionBootstrap {
             webViewDirectory = false;
         }
         storage = context;
-        App.get().installOriginContext(context);
+        // 这里调用的是 App 上的业务方法（installOriginContext），不是 Context 能力，
+        com.fongmi.android.tv.core.AppHooks.installOriginContext(context);
         Init.set(context);
         Path.setRootOverride(context.root());
         return context;

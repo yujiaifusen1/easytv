@@ -13,6 +13,7 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class TmdbSeasonProgressStoreTest {
 
@@ -145,9 +146,11 @@ public class TmdbSeasonProgressStoreTest {
         return history;
     }
 
+
     private static String read(String relative) throws Exception {
         Path path = Path.of(relative);
         if (!Files.exists(path) && relative.startsWith("app/")) path = Path.of(relative.substring(4));
+        if (!Files.exists(path)) path = SourcePaths.resolve(relative);
         return Files.readString(path, StandardCharsets.UTF_8);
     }
 }

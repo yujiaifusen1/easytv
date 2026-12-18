@@ -38,12 +38,12 @@ public class TouchOptimizationHelperSourceTest {
     public void mobileFlavorDoesNotTraverseViews() throws Exception {
         String source = read("app/src/main/java/com/fongmi/android/tv/ui/helper/TouchOptimizationHelper.java");
 
-        assertTrue(source.contains("if (!Util.isLeanback()) return;"));
+        assertTrue(source.contains("if (!DeviceModePolicy.current().isTv()) return;"));
     }
 
     @Test
     public void touchOptimizationToggleCanEnableModeWithOneTouch() throws Exception {
-        Path layout = path("app/src/leanback/res/layout/activity_setting_personal.xml");
+        Path layout = path("app/src/main/res/layout/activity_setting_personal.xml");
         var document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(layout.toFile());
         var nodes = document.getElementsByTagName("androidx.appcompat.widget.LinearLayoutCompat");
 
@@ -60,7 +60,7 @@ public class TouchOptimizationHelperSourceTest {
 
     @Test
     public void touchOptimizationRowIsRemovedFromRootSettingScreen() throws Exception {
-        Path layout = path("app/src/leanback/res/layout/activity_setting.xml");
+        Path layout = path("app/src/main/res/layout/activity_setting.xml");
         var document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(layout.toFile());
 
         assertFalse(hasId(document, "@+id/touchOptimization"));
@@ -69,7 +69,7 @@ public class TouchOptimizationHelperSourceTest {
 
     @Test
     public void activityAppliesOptimizationToNewContentAndRegistersFragmentsEarly() throws Exception {
-        String source = read("app/src/leanback/java/com/fongmi/android/tv/ui/base/BaseActivity.java");
+        String source = read("app/src/main/java/com/fongmi/android/tv/ui/base/BaseActivity.java");
         int register = source.indexOf("registerFragmentLifecycleCallbacks();");
         // The activity resolves one inflated binding and passes that instance to
         // setContentView (see "keep one inflated binding per activity"), so the
@@ -105,10 +105,10 @@ public class TouchOptimizationHelperSourceTest {
 
     @Test
     public void tvSearchRestoresPerSitePixelPositionAndPlayerUsesTvTouchContract() throws Exception {
-        String collect = read("app/src/leanback/java/com/fongmi/android/tv/ui/activity/CollectActivity.java");
-        String home = read("app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java");
-        String video = read("app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java");
-        String widget = read("app/src/leanback/res/layout/view_widget_vod.xml");
+        String collect = read("app/src/main/java/com/fongmi/android/tv/ui/activity/CollectActivity.java");
+        String home = read("app/src/main/java/com/fongmi/android/tv/ui/activity/HomeActivityTv.java");
+        String video = read("app/src/main/java/com/fongmi/android/tv/ui/activity/VideoActivityTv.java");
+        String widget = read("app/src/main/res/layout/view_widget_vod_tv.xml");
         assertTrue(collect.contains("Map<String, SearchPosition> mSearchPositions"));
         assertTrue(collect.contains("saveSearchPosition(getActiveSiteKey())"));
         assertTrue(collect.contains("getTop() - mBinding.recycler.getPaddingTop()"));
@@ -118,7 +118,7 @@ public class TouchOptimizationHelperSourceTest {
         assertTrue(collect.contains("mBoundSearchSiteKey"));
         assertTrue(collect.contains("if (!siteKey.equals(mBoundSearchSiteKey))"));
         assertTrue(home.contains("mTypeSelectionFromTouch"));
-        assertTrue(home.contains("if (Setting.isHomeVodAutoLoad() && !mTypeSelectionFromTouch) scheduleTypeSwitch(position);"));
+        assertTrue(home.contains("if (SettingSource.current().getBoolean(\"home_vod_auto_load\", true) && !mTypeSelectionFromTouch) scheduleTypeSwitch(position);"));
         assertFalse(collect.contains("private void scrollSearchToTop()"));
         assertTrue(video.contains("private boolean onVideoTouch(View view, MotionEvent event)"));
         assertTrue(video.contains("if (!Setting.isTouchOptimized()) return mKeyDown.onTouchEvent(event);"));
@@ -140,8 +140,8 @@ public class TouchOptimizationHelperSourceTest {
     public void highFrequencyDirectDialogsAndPlaybackSheetsAreSynchronized() throws Exception {
         String helper = read("app/src/main/java/com/fongmi/android/tv/ui/helper/TouchOptimizationHelper.java");
         String lightDialog = read("app/src/main/java/com/fongmi/android/tv/ui/dialog/LightDialog.java");
-        String siteDialog = read("app/src/leanback/java/com/fongmi/android/tv/ui/dialog/SiteDialog.java");
-        String videoActivity = read("app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java");
+        String siteDialog = read("app/src/main/java/com/fongmi/android/tv/ui/dialog/tv/SiteDialogTv.java");
+        String videoActivity = read("app/src/main/java/com/fongmi/android/tv/ui/activity/VideoActivityTv.java");
 
         assertTrue(helper.contains("public static void sync(Dialog dialog)"));
         assertTrue(lightDialog.contains("TouchOptimizationHelper.sync(dialog);"));
@@ -152,7 +152,7 @@ public class TouchOptimizationHelperSourceTest {
 
     @Test
     public void touchOptimizationRowIsRemovedFromMobilePersonalSettings() throws Exception {
-        Path layout = path("app/src/mobile/res/layout/fragment_setting_personal.xml");
+        Path layout = path("app/src/main/res/layout/fragment_setting_personal.xml");
         var document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(layout.toFile());
 
         assertFalse(hasId(document, "@+id/touchOptimization"));
@@ -161,8 +161,8 @@ public class TouchOptimizationHelperSourceTest {
 
     @Test
     public void personalSettingsBindTouchOptimizationToggle() throws Exception {
-        String leanback = read("app/src/leanback/java/com/fongmi/android/tv/ui/activity/SettingPersonalActivity.java");
-        String root = read("app/src/leanback/java/com/fongmi/android/tv/ui/activity/SettingActivity.java");
+        String leanback = read("app/src/main/java/com/fongmi/android/tv/ui/activity/SettingPersonalActivity.java");
+        String root = read("app/src/main/java/com/fongmi/android/tv/ui/activity/SettingActivity.java");
 
         assertTrue(leanback.contains("mBinding.touchOptimization.setOnClickListener(this::setTouchOptimization);"));
         assertTrue(leanback.contains("mBinding.touchOptimizationText.setText(getSwitch(Setting.isTouchOptimized()));"));

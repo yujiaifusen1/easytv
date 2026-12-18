@@ -8,6 +8,7 @@ import java.nio.file.Path;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class GlobalHistorySettingSourceTest {
 
@@ -34,10 +35,10 @@ public class GlobalHistorySettingSourceTest {
 
     @Test
     public void bothPersonalSettingScreensExposeGlobalHistoryMode() throws Exception {
-        String mobile = read("app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SettingPersonalFragment.java");
-        String leanback = read("app/src/leanback/java/com/fongmi/android/tv/ui/activity/SettingPersonalActivity.java");
-        String mobileLayout = read("app/src/mobile/res/layout/fragment_setting_personal.xml");
-        String leanbackLayout = read("app/src/leanback/res/layout/activity_setting_personal.xml");
+        String mobile = read("app/src/main/java/com/fongmi/android/tv/ui/fragment/SettingPersonalFragment.java");
+        String leanback = read("app/src/main/java/com/fongmi/android/tv/ui/activity/SettingPersonalActivity.java");
+        String mobileLayout = read("app/src/main/res/layout/fragment_setting_personal.xml");
+        String leanbackLayout = read("app/src/main/res/layout/activity_setting_personal.xml");
 
         assertTrue(mobile.contains("mBinding.globalHistory"));
         assertTrue(mobile.contains("event.getActionMasked() == MotionEvent.ACTION_DOWN"));
@@ -60,9 +61,11 @@ public class GlobalHistorySettingSourceTest {
         assertTrue(source.contains("\"history_aggregation_by_tmdb\""));
     }
 
+
     private static String read(String relative) throws Exception {
         Path path = Path.of(relative);
         if (!Files.exists(path) && relative.startsWith("app/")) path = Path.of(relative.substring(4));
+        if (!Files.exists(path)) path = SourcePaths.resolve(relative);
         return Files.readString(path, StandardCharsets.UTF_8);
     }
 }

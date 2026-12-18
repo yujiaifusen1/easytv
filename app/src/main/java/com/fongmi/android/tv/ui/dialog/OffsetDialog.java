@@ -10,21 +10,22 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
 import androidx.viewbinding.ViewBinding;
 
-import com.fongmi.android.tv.databinding.DialogOffsetBinding;
-import com.fongmi.android.tv.player.PlayerManager;
+import com.fongmi.android.tv.databinding.DialogOffsetPhoneBinding;
+import com.fongmi.android.tv.databinding.DialogOffsetTvBinding;
+import com.fongmi.android.tv.playstate.MediaTuning;
 import com.fongmi.android.tv.utils.ResUtil;
-import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
 
 public final class OffsetDialog {
 
-    private PlayerManager player;
+    private MediaTuning player;
     private int type;
 
     public static OffsetDialog create() {
         return new OffsetDialog();
     }
 
-    public OffsetDialog player(PlayerManager player) {
+    public OffsetDialog player(MediaTuning player) {
         this.player = player;
         return this;
     }
@@ -37,21 +38,23 @@ public final class OffsetDialog {
     public void show(FragmentActivity activity) {
         FragmentManager manager = activity.getSupportFragmentManager();
         for (Fragment f : manager.getFragments()) if (f instanceof BottomSheet || f instanceof SideSheet) return;
-        if (Util.isLeanback()) new SideSheet(player, type).show(manager, null);
+        if (DeviceModePolicy.current().isTv()) new SideSheet(player, type).show(manager, null);
         else new BottomSheet(player, type).show(manager, null);
     }
 
-    private static DialogOffsetBinding inflate(LayoutInflater inflater, ViewGroup container) {
-        return DialogOffsetBinding.inflate(inflater, container, false);
+    /** 单包化（4.6-c6）：两份布局 id 集合相同，由运行期形态在选择点决定用哪份。 */
+    private static ViewBinding inflate(LayoutInflater inflater, ViewGroup container) {
+        if (DeviceModePolicy.current().isTv()) return DialogOffsetTvBinding.inflate(inflater, container, false);
+        return DialogOffsetPhoneBinding.inflate(inflater, container, false);
     }
 
     public static final class BottomSheet extends BaseBottomSheetDialog {
 
-        private DialogOffsetBinding binding;
-        private final PlayerManager player;
+        private ViewBinding binding;
+        private final MediaTuning player;
         private final int type;
 
-        BottomSheet(PlayerManager player, int type) {
+        BottomSheet(MediaTuning player, int type) {
             this.player = player;
             this.type = type;
         }
@@ -79,11 +82,11 @@ public final class OffsetDialog {
 
     public static final class SideSheet extends BaseSideSheetDialog {
 
-        private DialogOffsetBinding binding;
-        private final PlayerManager player;
+        private ViewBinding binding;
+        private final MediaTuning player;
         private final int type;
 
-        SideSheet(PlayerManager player, int type) {
+        SideSheet(MediaTuning player, int type) {
             this.player = player;
             this.type = type;
         }

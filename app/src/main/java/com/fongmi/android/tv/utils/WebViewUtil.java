@@ -7,22 +7,13 @@ import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 
-import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.crawler.SpiderDebug;
 
-import java.util.Set;
 
 public class WebViewUtil {
 
-    private static final String SYSTEM_SETTINGS_PACKAGE = "com.android.settings";
 
-    private static final Set<String> BROWSER_PACKAGES = Set.of(
-            "com.android.chrome",
-            "com.mi.globalbrowser",
-            "com.huawei.browser",
-            "com.heytap.browser",
-            "com.vivo.browser"
-    );
 
     private static boolean installed(PackageManager pm, String pkg) {
         try {
@@ -33,15 +24,10 @@ public class WebViewUtil {
         }
     }
 
-    public static String spoof() {
-        PackageManager pm = App.get().getPackageManager();
-        return BROWSER_PACKAGES.stream().filter(packageName -> installed(pm, packageName)).findFirst().orElse(SYSTEM_SETTINGS_PACKAGE);
-    }
-
     public static boolean support() {
         try {
             CookieManager.getInstance();
-            return App.get().getPackageManager().hasSystemFeature(PackageManager.FEATURE_WEBVIEW);
+            return AppContext.current().context().getPackageManager().hasSystemFeature(PackageManager.FEATURE_WEBVIEW);
         } catch (Throwable e) {
             return false;
         }

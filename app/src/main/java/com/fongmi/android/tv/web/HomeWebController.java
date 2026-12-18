@@ -36,15 +36,16 @@ import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.server.Server;
-import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.setting.SettingKeys;
+import com.fongmi.android.tv.core.setting.SettingSource;
 import com.fongmi.android.tv.utils.KeyUtil;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.Task;
 import com.fongmi.android.tv.utils.UrlUtil;
-import com.fongmi.android.tv.utils.Util;
 import com.fongmi.android.tv.utils.WebViewUtil;
-import com.fongmi.android.tv.web.ext.WebHomeExtension;
-import com.fongmi.android.tv.web.ext.WebHomeExtensionRegistry;
+import com.fongmi.android.tv.api.webhome.WebHomeExtension;
+import com.fongmi.android.tv.api.webhome.WebHomeExtensionRegistry;
+import com.fongmi.android.tv.device.DeviceModePolicy;
 import com.google.common.net.HttpHeaders;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
@@ -169,12 +170,22 @@ public class HomeWebController {
         this.remoteRequestGate = new RemoteRequestGate(MAX_REMOTE_IN_FLIGHT);
         this.remoteActionGate = new RemoteActionGate(REMOTE_ACTION_INTERVAL_MS);
         this.manifestResolver = new WebThemeManifestResolver(activity,
-                com.fongmi.android.tv.BuildConfig.FLAVOR_mode);
+                com.fongmi.android.tv.device.DeviceModePolicy.current().flavorName());
         this.pageHost = new WebThemePageHost();
         this.themeSession = new WebThemeSession();
         this.extensionReloadRunnable = this::consumeExtensionReload;
         active = this;
         init();
+    }
+
+    static {
+        // Register the post-restore hook from this side so bean.Backup does not have to
+        // import the web package (bean -> web was a bidirectional edge). See Backup's
+        // onWebHomeRestored comment.
+        com.fongmi.android.tv.bean.Backup.onWebHomeRestored(() -> {
+            com.fongmi.android.tv.api.webhome.WebHomeExtensionRegistry.get().clear();
+            requestExtensionReload();
+        });
     }
 
     public static void requestExtensionReload() {
@@ -191,7 +202,7 @@ public class HomeWebController {
                 ? WebViewCompat.getProfile(webView).getCookieManager()
                 : CookieManager.getInstance();
         defaultUserAgent = webView.getSettings().getUserAgentString();
-        if (Util.isLeanback()) webView.setNextFocusUpId(R.id.title);
+        if (DeviceModePolicy.current().isTv()) webView.setNextFocusUpId(R.id.title);
         webView.setBackgroundColor(Color.TRANSPARENT);
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, !dataProfile.isolated());
@@ -568,7 +579,7 @@ public class HomeWebController {
         invalidateRemoteSession();
         webView.removeJavascriptInterface(BRIDGE);
         bridgeKey = "";
-        if (Setting.isWebHomeFullscreen()) listener.applyDefaultChrome(site);
+        if (SettingSource.current().getBoolean(SettingKeys.WEB_HOME_FULLSCREEN, true)) listener.applyDefaultChrome(site);
         else listener.setChrome(normalChrome());
         Server.get().start();
         int token = ++manifestLoadToken;
@@ -782,7 +793,7 @@ public class HomeWebController {
                 pageHost.updateContext(site, resolved, route);
             }
         }
-        if (Setting.isWebHomeFullscreen()) listener.applyDefaultChrome(site);
+        if (SettingSource.current().getBoolean(SettingKeys.WEB_HOME_FULLSCREEN, true)) listener.applyDefaultChrome(site);
         else listener.setChrome(normalChrome());
         Server.get().start();
         if (!configureBridge(resolved, reload)) {
@@ -933,7 +944,6 @@ public class HomeWebController {
         webView.setVisibility(View.GONE);
     }
 
-
     public void setTopMargin(int margin) {
         ViewGroup.LayoutParams layoutParams = webView.getLayoutParams();
         if (!(layoutParams instanceof ViewGroup.MarginLayoutParams params) || params.topMargin == margin) return;
@@ -1074,7 +1084,7 @@ public class HomeWebController {
     }
 
     public void setToolbar(boolean visible) {
-        if (!Setting.isWebHomeFullscreen()) {
+        if (!SettingSource.current().getBoolean(SettingKeys.WEB_HOME_FULLSCREEN, true)) {
             listener.setChrome(normalChrome());
             return;
         }
@@ -1082,7 +1092,7 @@ public class HomeWebController {
     }
 
     public void setChrome(JsonObject payload) {
-        if (!Setting.isWebHomeFullscreen()) {
+        if (!SettingSource.current().getBoolean(SettingKeys.WEB_HOME_FULLSCREEN, true)) {
             listener.setChrome(normalChrome());
             return;
         }
@@ -1090,7 +1100,7 @@ public class HomeWebController {
     }
 
     public void restoreChrome() {
-        if (!Setting.isWebHomeFullscreen()) {
+        if (!SettingSource.current().getBoolean(SettingKeys.WEB_HOME_FULLSCREEN, true)) {
             listener.setChrome(normalChrome());
             return;
         }
@@ -1131,7 +1141,7 @@ public class HomeWebController {
         root.add("theme", theme);
 
         JsonObject client = new JsonObject();
-        client.addProperty("isLeanback", Util.isLeanback());
+        client.addProperty("isLeanback", DeviceModePolicy.current().isTv());
         client.addProperty("isLandscape", activity.getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
         client.addProperty("width", webView.getWidth());
@@ -1490,7 +1500,6 @@ public class HomeWebController {
         }
     }
 
-
     private boolean recreateWebView() {
         return replaceWebView(dataProfile, true);
     }
@@ -1553,7 +1562,7 @@ public class HomeWebController {
     }
 
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (!isVisible() || !Util.isLeanback() || !isRemoteKey(event)) return false;
+        if (!isVisible() || !DeviceModePolicy.current().isTv() || !isRemoteKey(event)) return false;
         long start = System.currentTimeMillis();
         long gap = lastKeyAt > 0 ? start - lastKeyAt : -1;
         lastKeyAt = start;
@@ -2152,7 +2161,7 @@ public class HomeWebController {
                   };
                   window.dispatchEvent(new CustomEvent('fmsdk'));
                 })();
-                """, com.fongmi.android.tv.BuildConfig.FLAVOR_mode, com.fongmi.android.tv.utils.Util.isLeanback(), debugTools ? debugSdkHook() : "");
+                """, com.fongmi.android.tv.device.DeviceModePolicy.current().flavorName(), com.fongmi.android.tv.device.DeviceModePolicy.current().isTv(), debugTools ? debugSdkHook() : "");
     }
 
     private String debugSdkHook() {

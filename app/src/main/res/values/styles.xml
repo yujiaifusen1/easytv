@@ -1,5 +1,48 @@
 <resources>
 
+    <!--
+        默认（非 television）主题族。c6 合并两个 flavour 的 res 时，两侧的
+        app/src/{leanback,mobile}/res/values/styles.xml 同名，按同名资源只留一份的规则
+        合并后只保留了 leanback 那份，于是 Theme.Base / Theme.App / Theme.Splash /
+        Theme.Crash 全部只剩 `values-television/` 的配置。
+
+        后果不是「测试环境问题」而是发布缺陷：手机设备（UI_MODE_TYPE 非 TELEVISION）
+        解析 android:theme="@style/Theme.App" 时，唯一可用的配置是 (v27) 那条，
+        而它的 parent Theme.Base 同样只有 (television) 配置，整条主题链断掉。
+        AndroidManifest 的 <application> 就是 @style/Theme.App，所以是启动即崩。
+
+        这里补回 mobile 那份作为默认配置；TV 版继续由 values-television/ 覆盖，
+        两条链路各自完整。取值逐字取自 866176e:app/src/mobile/res/values/styles.xml。
+    -->
+    <style name="Theme.Base" parent="Theme.WebHTV.Mobile">
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.WebHTV.Dialog</item>
+        <!--
+            与 leanback 共用 selector_episode_card.xml，必须绑定同一组焦点语义属性，
+            否则手机端解析 ?attr/tvFocusRing 会因属性缺失而拿不到描边；
+            取值落在 Theme.WebHTV 里，自定义主题可覆写。
+        -->
+        <item name="tvFocusRing">@color/tv_item_focus_ring</item>
+        <item name="tvCurrentRing">@color/tv_item_current_ring</item>
+        <item name="tvNormalStroke">@color/tv_item_normal_stroke</item>
+        <!-- 与 leanback 共用同一批 drawable，必须绑定同一组属性（见 attrs.xml）。 -->
+        <item name="tvPlayerRing">@color/tv_player_focus_ring</item>
+        <item name="tvPlayerCurrentRing">@color/tv_player_current_ring</item>
+        <item name="android:statusBarColor">@color/transparent</item>
+        <item name="android:navigationBarColor">@color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+
+    <style name="Theme.Splash" parent="Theme.Base">
+        <item name="android:windowBackground">@drawable/mobile_startup_window_background</item>
+    </style>
+
+    <style name="Theme.App" parent="Theme.Base" />
+
+    <style name="Theme.Crash" parent="Theme.Base">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowBackground">@color/grey_700</item>
+    </style>
+
     <style name="Vod">
         <item name="cornerFamily">rounded</item>
     </style>
@@ -115,9 +158,98 @@
     </style>
 
     <style name="Control">
+        <!--
+            ADR-0082：这两个尺寸不能删，也不能挪回各布局去逐个写。
+
+            有 145 个布局节点写成 style="@style/Control" 且**自身不写**
+            layout_width/layout_height，靠 style 提供。values-television/styles.xml
+            的 Control 一直有这两项，base 这份没有，于是：
+              - 电视（television 配置）-> 解析到带尺寸的 Control，正常
+              - 手机（默认配置）-> 解析到这份无尺寸的 Control，父容器是
+                LinearLayoutCompat 时 generateLayoutParams 抛
+                UnsupportedOperationException: "You must supply a layout_width attribute"
+
+            实测崩溃点：手机点进详情页 -> VideoActivityPhone ->
+            ActivityVideoPhoneBinding.inflate -> include view_control_vod_phone
+            -> MaterialTextView(style=Control) 无尺寸。c6 单包化引入，fastRelease
+            跳过 lint 所以从未暴露。
+
+            取值与 television 版一致（wrap_content），保证两形态度量相同。
+        -->
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
         <item name="android:textColor">@color/player_control_text</item>
+    </style>
+
+    <!--
+        ADR-0082：以下 4 个 style 原先**只**定义在 values-television/styles.xml。
+        手机（默认配置）下它们根本解析不到，于是任何用 style="@style/X" 且不写
+        layout_width/layout_height 的节点，在被 LinearLayoutCompat 当成子 View
+        解析时直接抛 UnsupportedOperationException: "You must supply a layout_width
+        attribute"。
+
+        实测崩溃点（手机点进详情页）：
+          E AndroidRuntime: FATAL EXCEPTION: main
+          RuntimeException: Unable to start activity .../VideoActivityPhone
+          Caused by: InflateException: layout/activity_video_phone line #410
+          Caused by: UnsupportedOperationException: You must supply a layout_width
+            at LinearLayout$LayoutParams.<init>
+            at androidx.appcompat.widget.LinearLayoutCompat.generateLayoutParams
+
+        受影响节点数（按 style 统计，全部在 LinearLayout* 父容器下）：
+          ControlSheetButton          101   （dialog_control_phone / adapter_live_phone …）
+          VideoActionButton            50   （activity_video_phone 的音频操作按钮行）
+          ControlSheetTitle            24   （各 dialog_control_* 的标题）
+          Widget.WebHTV.TvGroupHeader   4   （activity_setting 分组标题）
+
+        下面这四份是从 values-television/styles.xml 原样搬到 base 的手机/通用版本，
+        尺寸取同一组值，保证两种形态的度量一致。television 那份仍然保留并继续
+        覆盖（它还额外带 focus/selector 等电视专有项），不受影响。
+    -->
+    <style name="ControlSheetTitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">13dp</item>
+        <item name="android:layout_marginBottom">7dp</item>
+        <item name="android:textColor">@color/webhtv_color_player_control_muted</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="ControlSheetButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">34dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">7dp</item>
+        <item name="android:background">@drawable/selector_control_sheet_button</item>
+        <item name="android:gravity">center</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">@color/selector_control_sheet_text</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="VideoActionButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/webhtv_color_player_control</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <style name="Widget.WebHTV.TvGroupHeader">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">32dp</item>
+        <item name="android:layout_marginBottom">0dp</item>
+        <item name="android:textColor">?attr/webhtvColorOnWallpaper</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.1</item>
     </style>
 
     <style name="DisplayControl" parent="Control">
@@ -151,4 +283,70 @@
 
     <style name="Widget.WebHTV.LightDialogSliderLabel" parent="Widget.WebHTV.SliderLabel" />
 
+
+    <!--
+        glass 子树专用的焦点环覆盖层：把 tvFocusRing/tvCurrentRing 重绑到视频层派生色。
+
+        为什么它必须在 main 而不是 leanback：{@code ThemeBinder.isAppSurfaceFocusRing} 需要
+        用 getIdentifier("...","drawable") 解析同一批 selector，且 T4-59 之后 5 个源码断言测试
+        已移入共享 test 源集，两侧都要能引用本 style。移入 main 后 mobile 也能解析到它，
+        但 mobile 没有任何布局用 ?attr/tvFocusRing 渲染玻璃子树，故对 mobile 无行为影响。
+
+        parent="" 是刻意的：ContextThemeWrapper 叠加在既有主题之上，只覆盖这两项。
+    -->
+<style name="ThemeOverlay.WebHTV.GlassFocusRings" parent="">
+        <item name="tvFocusRing">@color/tv_player_focus_ring</item>
+        <item name="tvCurrentRing">@color/tv_player_current_ring</item>
+    </style>
+<style name="AudioActionIconButton">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:background">@drawable/selector_audio_action_icon</item>
+        <item name="android:focusable">true</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:tint">@color/webhtv_color_player_control</item>
+    </style>
+
+
+    <style name="ToolbarWhiteText" parent="">
+        <item name="actionMenuTextColor">@android:color/white</item>
+        <item name="android:textColorPrimary">@color/white</item>
+    </style>
+
+    <style name="AudioActionButton" parent="Video.ContextText">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">46dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:drawablePadding">3dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:paddingBottom">3dp</item>
+        <item name="android:textColor">@color/webhtv_color_player_control_muted</item>
+        <item name="android:textSize">11sp</item>
+    </style>
+    <style name="ToolbarPopupTheme" parent="ThemeOverlay.Material3.Light">
+        <item name="android:popupBackground">@drawable/shape_toolbar_popup</item>
+        <item name="android:textColorPrimary">#18333A</item>
+        <item name="android:textColorSecondary">#5D7278</item>
+        <item name="android:colorControlNormal">#2D4C55</item>
+        <item name="colorControlNormal">#2D4C55</item>
+        <item name="colorSurface">#F2FFFFFF</item>
+        <item name="colorOnSurface">#18333A</item>
+        <item name="colorOnSurfaceVariant">#5D7278</item>
+        <item name="popupMenuStyle">@style/ToolbarPopupMenu</item>
+        <item name="android:popupMenuStyle">@style/ToolbarPopupMenu</item>
+        <item name="textAppearanceLargePopupMenu">@style/ToolbarPopupTextAppearance</item>
+        <item name="textAppearanceSmallPopupMenu">@style/ToolbarPopupTextAppearance</item>
+        <item name="android:textAppearanceLargePopupMenu">@style/ToolbarPopupTextAppearance</item>
+        <item name="android:textAppearanceSmallPopupMenu">@style/ToolbarPopupTextAppearance</item>
+    </style>
+    <style name="ToolbarPopupMenu" parent="Widget.AppCompat.PopupMenu.Overflow">
+        <item name="android:popupBackground">@drawable/shape_toolbar_popup</item>
+    </style>
+    <style name="ToolbarPopupTextAppearance" parent="TextAppearance.AppCompat.Widget.PopupMenu.Large">
+        <item name="android:textColor">#18333A</item>
+        <item name="android:textSize">15sp</item>
+    </style>
 </resources>

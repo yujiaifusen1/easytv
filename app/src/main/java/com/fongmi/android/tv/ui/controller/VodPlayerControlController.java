@@ -1,11 +1,7 @@
 package com.fongmi.android.tv.ui.controller;
 
-import android.text.TextUtils;
-import android.view.View;
-import android.widget.TextView;
 
-import com.fongmi.android.tv.R;
-import com.fongmi.android.tv.player.PlayerManager;
+import com.fongmi.android.tv.playstate.PlaybackControl;
 import com.fongmi.android.tv.setting.DanmakuSetting;
 
 public class VodPlayerControlController {
@@ -16,7 +12,7 @@ public class VodPlayerControlController {
         this.host = host;
     }
 
-    private PlayerManager player() {
+    private PlaybackControl player() {
         return host.player();
     }
 
@@ -59,7 +55,7 @@ public class VodPlayerControlController {
 
     public interface Host {
 
-        PlayerManager player();
+        PlaybackControl player();
 
         void showDanmakuDialog();
 

@@ -1,0 +1,198 @@
+package com.fongmi.android.tv.bean;
+
+import android.text.TextUtils;
+
+import com.fongmi.android.tv.api.config.VodConfig;
+import com.fongmi.android.tv.utils.PlaybackAddressIdentity;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Stable playback identity and protocol-v1 address matching helpers. */
+public final class PlaybackConfigIdentity {
+
+    public static final String IDENTITY_SCHEMA = "webhtv.playback.identity.v1";
+    public static final String IDENTITY_VERSION = "2";
+    public static final String ADDRESS_MATCH_VERSION = "1";
+
+    /**
+     * cid 到播放身份的进程内缓存。播放事件快照在主线程调用 {@link #keyForCid(int)} /
+     * {@link #nameForCid(int)}，原先每次都要同步走 Room（ConfigDao_Impl.findById），
+     * 会在主线程上阻塞。只缓存「数据库中确有该行」时解析出的值：config 为 null 时
+     * 回落的 key 依赖当前 VodConfig URL、回落的名字依赖当前 desc，都是易变的，不入缓存。
+     *
+     * <p>失效由 {@link Config} 的每个写路径调用
+     * {@link #invalidateAll()} 完成；因此缓存值恒等于「最近一次写入后的数据库值」。
+     */
+    private static final ConcurrentHashMap<Integer, String> KEY_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Integer, String> NAME_CACHE = new ConcurrentHashMap<>();
+    /** 只在发布缓存项与失效时持有；命中路径不加锁。 */
+    private static final Object CACHE_LOCK = new Object();
+    private static long cacheEpoch;
+
+    private PlaybackConfigIdentity() {
+    }
+
+    /** 丢弃全部 cid 身份缓存；Config 的每个写路径都必须调用。 */
+    public static void invalidateAll() {
+        synchronized (CACHE_LOCK) {
+            cacheEpoch++;
+            KEY_CACHE.clear();
+            NAME_CACHE.clear();
+        }
+    }
+
+    private static long cacheEpoch() {
+        synchronized (CACHE_LOCK) {
+            return cacheEpoch;
+        }
+    }
+
+    /**
+     * 只在「读取快照之后没有任何写入发生」时发布，避免读到旧行的一方把过期值
+     * 写回刚被清空的缓存（清空与发布互斥，且用 epoch 判定先后）。
+     */
+    private static void publish(ConcurrentHashMap<Integer, String> cache, int cid, String value, long epoch) {
+        if (TextUtils.isEmpty(value)) return;
+        synchronized (CACHE_LOCK) {
+            if (cacheEpoch == epoch) cache.put(cid, value);
+        }
+    }
+
+    public static String currentKey() {
+        return keyForCid(VodConfig.getCid());
+    }
+
+    public static String currentName() {
+        return PlaybackAddressIdentity.safe(VodConfig.getDesc());
+    }
+
+    public static String keyForCid(int cid) {
+        String cached = KEY_CACHE.get(cid);
+        if (cached != null) return cached;
+        long epoch = cacheEpoch();
+        Config config = Config.find(cid);
+        if (config == null) return keyForUrl(VodConfig.getUrl());
+        String key = normalizeKey(config.getInterfaceKey());
+        if (!TextUtils.isEmpty(key)) {
+            publish(KEY_CACHE, cid, key, epoch);
+            return key;
+        }
+        // 首次仍要走原有的写库副作用；save() 会 invalidateAll()，所以本次不发布，
+        // 下一次调用以库里的新 key 正常命中。
+        key = normalizeKey(config.ensureInterfaceKey());
+        config.save();
+        return key;
+    }
+
+    public static String nameForCid(int cid) {
+        String cached = NAME_CACHE.get(cid);
+        if (cached != null) return cached;
+        long epoch = cacheEpoch();
+        Config config = Config.find(cid);
+        if (config == null) return currentName();
+        String name = config.getDesc();
+        if (TextUtils.isEmpty(name)) return currentName();
+        publish(NAME_CACHE, cid, name, epoch);
+        return name;
+    }
+
+    public static int cidForKey(String configKey) {
+        configKey = normalizeKey(configKey);
+        if (TextUtils.isEmpty(configKey)) return 0;
+        for (Config config : Config.getAll(0)) {
+            if (config == null) continue;
+            if (TextUtils.equals(configKey, normalizeKey(config.getInterfaceKey()))) return config.getId();
+            for (String url : config.getUrls()) if (TextUtils.equals(configKey, keyForUrl(url))) return config.getId();
+            if (config.getLegacyConfigKeys().contains(configKey)) return config.getId();
+        }
+        return 0;
+    }
+
+    /** The old protocol is intentionally byte-for-byte URL hashing. */
+    public static String keyForUrl(String url) {
+        return PlaybackAddressIdentity.keyForUrl(url);
+    }
+
+    public static String configType(int type) {
+        return PlaybackAddressIdentity.configType(type);
+    }
+
+    public static IdentitySnapshot snapshot(Config config) {
+        if (config == null) return new IdentitySnapshot("", 0, Collections.emptyList(), Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
+        List<String> urls = config.getUrls();
+        String primaryLegacyKey = keyForUrl(config.getUrl());
+        List<String> legacy = unique(config.getLegacyConfigKeys());
+        if (!TextUtils.isEmpty(primaryLegacyKey) && !legacy.contains(primaryLegacyKey)) legacy.add(primaryLegacyKey);
+        List<String> strict = new ArrayList<>();
+        List<String> endpoint = new ArrayList<>();
+        List<String> host = new ArrayList<>();
+        for (String url : urls) {
+            String legacyKey = keyForUrl(url);
+            if (!TextUtils.isEmpty(legacyKey) && !legacy.contains(legacyKey)) legacy.add(legacyKey);
+            PlaybackAddressIdentity.CanonicalAddress address = PlaybackAddressIdentity.canonicalize(url);
+            if (address == null) continue;
+            add(strict, PlaybackAddressIdentity.sha256(PlaybackAddressIdentity.material(configType(config.getType()), address, "strict")));
+            add(endpoint, PlaybackAddressIdentity.sha256(PlaybackAddressIdentity.material(configType(config.getType()), address, "endpoint")));
+            add(host, PlaybackAddressIdentity.sha256(PlaybackAddressIdentity.material(configType(config.getType()), address, "host")));
+        }
+        return new IdentitySnapshot(normalizeKey(config.ensureInterfaceKey()), config.getType(), strict, endpoint, host, legacy);
+    }
+
+    /** All three alias kinds at once - one pass over the URL list for callers that want them all. */
+    public static List<String> allAddressKeys(int type, List<String> urls) {
+        List<String> all = new ArrayList<>(strictAddressKeys(type, urls));
+        all.addAll(endpointMatchKeys(type, urls));
+        all.addAll(hostMatchKeys(type, urls));
+        return all;
+    }
+
+    public static List<String> strictAddressKeys(int type, List<String> urls) {
+        return PlaybackAddressIdentity.keysFor(type, urls, "strict");
+    }
+
+    public static List<String> endpointMatchKeys(int type, List<String> urls) {
+        return PlaybackAddressIdentity.keysFor(type, urls, "endpoint");
+    }
+
+    public static List<String> hostMatchKeys(int type, List<String> urls) {
+        return PlaybackAddressIdentity.keysFor(type, urls, "host");
+    }
+
+    public static String normalizeKey(String value) {
+        return PlaybackAddressIdentity.safe(value).trim().toLowerCase(Locale.ROOT);
+    }
+
+    // canonicalize / normalizePath / normalizePercentEncoding / keysFor / material /
+    // isUnreserved / sha256 / safe / CanonicalAddress moved to utils.PlaybackAddressIdentity.
+
+    private static void add(List<String> values, String value) {
+        if (!TextUtils.isEmpty(value) && !values.contains(value)) values.add(value);
+    }
+
+    private static List<String> unique(List<String> values) {
+        return values == null ? new ArrayList<>() : new ArrayList<>(new LinkedHashSet<>(values));
+    }
+
+    public static final class IdentitySnapshot {
+        public final String interfaceKey;
+        public final int configType;
+        public final List<String> strictAddressKeys;
+        public final List<String> endpointMatchKeys;
+        public final List<String> hostMatchKeys;
+        public final List<String> legacyConfigKeys;
+
+        private IdentitySnapshot(String interfaceKey, int configType, List<String> strictAddressKeys, List<String> endpointMatchKeys, List<String> hostMatchKeys, List<String> legacyConfigKeys) {
+            this.interfaceKey = interfaceKey;
+            this.configType = configType;
+            this.strictAddressKeys = Collections.unmodifiableList(strictAddressKeys);
+            this.endpointMatchKeys = Collections.unmodifiableList(endpointMatchKeys);
+            this.hostMatchKeys = Collections.unmodifiableList(hostMatchKeys);
+            this.legacyConfigKeys = Collections.unmodifiableList(legacyConfigKeys);
+        }
+    }
+}

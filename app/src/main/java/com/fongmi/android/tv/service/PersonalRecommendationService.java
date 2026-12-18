@@ -14,7 +14,9 @@ import com.fongmi.android.tv.bean.TmdbItem;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.db.AppDatabase;
 import com.fongmi.android.tv.setting.Setting;
-import com.fongmi.android.tv.ui.helper.TmdbMatcher;
+import com.fongmi.android.tv.core.setting.SettingSource;
+import com.fongmi.android.tv.setting.SettingKeys;
+import com.fongmi.android.tv.service.TmdbMatcher;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.utils.Path;
 import com.google.gson.JsonArray;
@@ -264,7 +266,7 @@ public class PersonalRecommendationService {
 
     public String aiFingerprint(@Nullable Vod currentVod, @Nullable TmdbItem currentItem) {
         String currentTitle = currentTitle(currentVod, currentItem);
-        return AiRecommendationService.fingerprint(currentTitle, aiHistoryFingerprint(currentTitle), Setting.getKeyword(), AiConfig.objectFrom(Setting.getAiConfig()));
+        return AiRecommendationService.fingerprint(currentTitle, aiHistoryFingerprint(currentTitle), SettingSource.current().getString(SettingKeys.KEYWORD, ""), AiConfig.objectFrom(SettingSource.current().getString(SettingKeys.AI_CONFIG, "")));
     }
 
     public String tmdbFingerprint(@Nullable Vod currentVod) {
@@ -753,8 +755,8 @@ public class PersonalRecommendationService {
     }
 
     private SourceClassifier sourceClassifier() {
-        AudioConfig audioConfig = AudioConfig.objectFrom(Setting.getAudioConfig());
-        ShortDramaConfig shortDramaConfig = ShortDramaConfig.objectFrom(Setting.getShortDramaConfig());
+        AudioConfig audioConfig = AudioConfig.objectFrom(SettingSource.current().getString(SettingKeys.AUDIO_CONFIG, ""));
+        ShortDramaConfig shortDramaConfig = ShortDramaConfig.objectFrom(SettingSource.current().getString(SettingKeys.SHORT_DRAMA_CONFIG, ""));
         return new SourceClassifier() {
             @Override
             public boolean isAudio(String siteKey, String siteName) {
@@ -1663,7 +1665,6 @@ public class PersonalRecommendationService {
             }
         }
     }
-
 
     public static final class DoubanRating {
 

@@ -31,7 +31,7 @@ public class TmdbDetailSourceOnlyWiringTest {
 
         int classify = load.indexOf("TmdbSourceAvailability.classify(finalVod, sourcePayload, sourceBundle)");
         int resolve = load.indexOf("DetailRuntimeModePolicy.resolve(new DetailRuntimeModePolicy.Input");
-        int direct = load.indexOf("decision.runtimeMode() == Setting.DETAIL_OPEN_DIRECT");
+        int direct = load.indexOf("decision.runtimeMode() == SettingValues.DETAIL_OPEN_DIRECT");
         int sourceOnly = load.indexOf("if (!decision.networkAllowed()) return;");
         int future = load.indexOf("Future<TmdbLoadResult> tmdbFuture = decision.networkAllowed()");
 
@@ -64,7 +64,7 @@ public class TmdbDetailSourceOnlyWiringTest {
         for (String flavor : new String[]{"mobile", "leanback"}) {
             String source = read(flavor, Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java"));
             String start = method(source, "public static void startDirectResolved", "public static void start(Activity activity, String url)");
-            assertTrue(start.contains("EXTRA_DETAIL_RUNTIME_MODE, Setting.DETAIL_OPEN_DIRECT"));
+            assertTrue(start.contains("EXTRA_DETAIL_RUNTIME_MODE, SettingValues.DETAIL_OPEN_DIRECT"));
             assertTrue(start.contains("putDetailVodCache(intent, vod);"));
             assertTrue(start.contains("intent.putExtra(\"collect\", false);"));
             assertFalse(start.contains("auto_play"));
@@ -83,14 +83,17 @@ public class TmdbDetailSourceOnlyWiringTest {
     }
 
     private static String readMain(Path relative) throws Exception {
-        return Files.readString(root().resolve("app").resolve("src").resolve("main").resolve("java").resolve(relative), StandardCharsets.UTF_8);
+        // cwd 是 <repo>/app，不能再补 app/ 段。
+        return Files.readString(Path.of("src", "main", "java").resolve(relative), StandardCharsets.UTF_8);
     }
 
+    /** 按侧读源码；c6 后 flavour 目录并入 main，同名类带 Tv/Phone 后缀。 */
     private static String read(String flavor, Path relative) throws Exception {
-        return Files.readString(root().resolve("app").resolve("src").resolve(flavor).resolve("java").resolve(relative), StandardCharsets.UTF_8);
+        return Files.readString(com.fongmi.android.tv.testutil.SourcePaths.resolveForSide(
+                "src/main/java/" + relative.toString().replace('\\', '/'), flavor), StandardCharsets.UTF_8);
     }
 
     private static Path root() {
-        return Files.exists(Path.of("app", "src", "main")) ? Path.of(".") : Path.of("..");
+        return Files.exists(Path.of("src", "main")) ? Path.of(".") : Path.of("..");
     }
 }

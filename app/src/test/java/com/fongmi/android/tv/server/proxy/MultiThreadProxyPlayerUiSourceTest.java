@@ -13,8 +13,8 @@ public class MultiThreadProxyPlayerUiSourceTest {
 
     @Test
     public void mobileAndLeanbackPlayersExposeConfigurableMultiThreadButton() throws Exception {
-        String mobileLayout = read("mobile", "res", "layout", "view_control_vod_action.xml");
-        String leanbackLayout = read("leanback", "res", "layout", "view_control_vod_action.xml");
+        String mobileLayout = read("main", "res", "layout", "view_control_vod_action_phone.xml");
+        String leanbackLayout = read("main", "res", "layout", "view_control_vod_action_tv.xml");
         String mobile = read("mobile", "java", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java");
         String leanback = read("leanback", "java", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java");
         String fusionLayout = read("main", "res", "layout", "activity_tmdb_detail.xml");
@@ -104,13 +104,9 @@ public class MultiThreadProxyPlayerUiSourceTest {
         assertFalse(player.contains("recovery.target().checkUa()"));
     }
 
+    /** 段式读源码；flavour 段与 Tv/Phone 后缀由 SourcePaths 统一处理。 */
     private static String read(String... parts) throws Exception {
-        Path path = Path.of("src");
-        for (String part : parts) path = path.resolve(part);
-        if (!Files.exists(path)) {
-            path = Path.of("app", "src");
-            for (String part : parts) path = path.resolve(part);
-        }
+        Path path = com.fongmi.android.tv.testutil.SourcePaths.resolve(String.join("/", parts));
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 }

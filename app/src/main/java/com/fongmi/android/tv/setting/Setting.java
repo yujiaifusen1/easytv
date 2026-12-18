@@ -1,5 +1,6 @@
 package com.fongmi.android.tv.setting;
 
+import com.fongmi.android.tv.core.setting.SettingSource;
 import android.Manifest;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
@@ -25,13 +26,13 @@ import com.fongmi.android.tv.bean.ShortDramaConfig;
 import com.fongmi.android.tv.bean.TmdbConfig;
 import com.fongmi.android.tv.bean.TmdbMatchCache;
 import com.fongmi.android.tv.bean.TmdbSeasonMatchCache;
-import com.fongmi.android.tv.bean.Update;
 import com.fongmi.android.tv.utils.AppCache;
 import com.fongmi.android.tv.update.OciMirror;
 import com.fongmi.android.tv.update.UpdateSource;
 import com.fongmi.android.tv.utils.GithubProxy;
 import com.fongmi.android.tv.utils.WebViewUtil;
-import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.crawler.DebugLogStore;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.utils.Trans;
@@ -47,6 +48,27 @@ import java.util.List;
 import java.util.Locale;
 
 public class Setting {
+
+    static {
+        // Feed the utils-side ports from here; utils no longer imports setting.
+        com.fongmi.android.tv.utils.GithubProxy.sourcesIn = Setting::getGithubProxy;
+        com.fongmi.android.tv.utils.GithubProxy.modeIn = Setting::getGithubProxyMode;
+        com.fongmi.android.tv.utils.GithubProxy.enabledIn = Setting::isGithubProxyEnabled;
+        com.fongmi.android.tv.utils.PermissionUtil.fileManagerIn = Setting::hasFileManager;
+        com.fongmi.android.tv.utils.PermissionUtil.fileAccessIn = Setting::hasFileAccess;
+        com.fongmi.android.tv.utils.CrashLogSession.kernelNameIn = Setting::playerKernelName;
+    }
+
+    /** Configured playback kernel name, for crash reports. */
+    private static String playerKernelName() {
+        return switch (PlayerSetting.getPlayer()) {
+            case PlayerSetting.EXO -> "exo";
+            case PlayerSetting.IJK -> "ijk";
+            case PlayerSetting.MPV -> "mpv";
+            case PlayerSetting.SYSTEM -> "system";
+            default -> "unknown";
+        };
+    }
 
     public static final String REALTIME_SUBTITLE_MODEL_ZH = "zh";
     public static final String REALTIME_SUBTITLE_MODEL_YUE = "yue";
@@ -81,10 +103,6 @@ public class Setting {
     public static final int DETAIL_INTERACTION_SYSTEM = 0;
     public static final int INTRO_SKIP_OFF = 0;
     public static final int INTRO_SKIP_AUTO = 1;
-    public static final int INTRO_SKIP_CONFIRM = 2;
-    public static final int INTERFACE_FAILOVER_OFF = InterfaceFailoverPolicy.OFF;
-    public static final int INTERFACE_FAILOVER_AUTO = InterfaceFailoverPolicy.AUTO;
-    public static final int INTERFACE_FAILOVER_CONFIRM = InterfaceFailoverPolicy.CONFIRM;
     public static final int INTRO_SKIP_KIND_RECAP = 1;
     public static final int INTRO_SKIP_KIND_INTRO = 1 << 1;
     public static final int INTRO_SKIP_KIND_OUTRO = 1 << 2;
@@ -176,10 +194,6 @@ public class Setting {
 
     public static String getHot() {
         return Prefers.getString("hot");
-    }
-
-    public static void putHot(String hot) {
-        Prefers.put("hot", hot);
     }
 
     public static String getHotTv() {
@@ -344,10 +358,6 @@ public class Setting {
         return Prefers.getInt("site_mode");
     }
 
-    public static void putSiteMode(int mode) {
-        Prefers.put("site_mode", mode);
-    }
-
     public static int getSyncMode() {
         return Prefers.getInt("sync_mode");
     }
@@ -364,48 +374,18 @@ public class Setting {
         Prefers.put("sync_paths", paths);
     }
 
-    public static String getLoginStatePaths() {
-        return Prefers.getString("login_state_paths");
-    }
-
-    public static void putLoginStatePaths(String paths) {
-        Prefers.put("login_state_paths", paths);
-    }
-
-    public static String getLoginStatePendingPaths() {
-        return Prefers.getString("login_state_pending_paths");
-    }
-
-    public static void putLoginStatePendingPaths(String paths) {
-        Prefers.put("login_state_pending_paths", paths);
-    }
-
-    public static String getLoginStateSnapshot() {
-        return Prefers.getString("login_state_snapshot");
-    }
-
-    public static void putLoginStateSnapshot(String snapshot) {
-        Prefers.put("login_state_snapshot", snapshot);
-    }
-
-    public static String getLoginStateFindings() {
-        return Prefers.getString("login_state_findings");
-    }
-
-    public static void putLoginStateFindings(String findings) {
-        Prefers.put("login_state_findings", findings);
-    }
-
     public static boolean isIncognito() {
-        return Prefers.getBoolean("incognito");
+        // 批次 2.1：改走 SettingSource，让 playback 等下层包可以依赖抽象而不是本门面。
+        // 键名 "incognito" 与默认值 false 逐字不变（Prefers.getBoolean(key) 的隐式默认即 false）。
+        return SettingSource.current().getBoolean("incognito", false);
     }
 
     public static void putIncognito(boolean incognito) {
-        Prefers.put("incognito", incognito);
+        SettingSource.current().put("incognito", incognito);
     }
 
     public static boolean isTouchOptimized() {
-        return Util.isLeanback() && Prefers.getBoolean("touch_optimized");
+        return DeviceModePolicy.current().isTv() && Prefers.getBoolean("touch_optimized");
     }
 
     public static void putTouchOptimized(boolean enabled) {
@@ -421,7 +401,7 @@ public class Setting {
         int value = isLanguage(language) ? language : LANGUAGE_FOLLOW_SYSTEM;
         Prefers.put("language", value);
         applyLanguage(value);
-        App.get().invalidateResources();
+        com.fongmi.android.tv.core.AppHooks.invalidateResources();
     }
 
     public static void applyLanguage() {
@@ -682,27 +662,27 @@ public class Setting {
     }
 
     public static void logDebugEnvironment(String reason) {
-        boolean hardwareAccelerated = (App.get().getApplicationInfo().flags & ApplicationInfo.FLAG_HARDWARE_ACCELERATED) != 0;
+        boolean hardwareAccelerated = (AppContext.current().context().getApplicationInfo().flags & ApplicationInfo.FLAG_HARDWARE_ACCELERATED) != 0;
         DebugLogStore.event(new com.github.catvod.crawler.diagnostics.DiagnosticEvent("env.device", "none", "process", 0, 0)
                 .observed("reason", reason).observed("appVersion", BuildConfig.VERSION_NAME).observed("versionCode", BuildConfig.VERSION_CODE)
                 .observed("buildTime", BuildConfig.BUILD_TIME).observed("buildTag", BuildConfig.BUILD_TAG)
                 .observed("gitRevision", BuildConfig.GIT_REVISION).observed("state", BuildConfig.GIT_STATE)
                 .observed("fingerprintDigest", com.fongmi.android.tv.player.NativeLibraryDiagnostics.digestText(Build.FINGERPRINT))
-                .observed("media3Version", BuildConfig.MEDIA3_VERSION).observed("flavor", BuildConfig.FLAVOR_mode)
-                .observed("abi", BuildConfig.FLAVOR_abi).observed("process64Bit", android.os.Process.is64Bit())
+                .observed("media3Version", BuildConfig.MEDIA3_VERSION).observed("flavor", com.fongmi.android.tv.device.DeviceModePolicy.current().flavorName())
+                .observed("abi", BuildConfig.FLAVOR).observed("process64Bit", android.os.Process.is64Bit())
                 .observed("android", Build.VERSION.RELEASE).observed("api", Build.VERSION.SDK_INT)
-                .observed("targetSdk", App.get().getApplicationInfo().targetSdkVersion)
+                .observed("targetSdk", AppContext.current().context().getApplicationInfo().targetSdkVersion)
                 .observed("manufacturer", Build.MANUFACTURER).observed("model", Build.MODEL)
                 .observed("device", Build.DEVICE).observed("hardwareAccelerated", hardwareAccelerated)
                 .pin("device"));
         com.fongmi.android.tv.player.NativeLibraryDiagnostics.request();
-        com.fongmi.android.tv.player.PlaybackDiagnosticSession.captureActive(android.os.SystemClock.elapsedRealtime());
+        com.fongmi.android.tv.trace.PlaybackDiagnosticSession.captureActive(android.os.SystemClock.elapsedRealtime());
         SpiderDebug.log("env", "reason=%s app=%s(%s) mode=%s abi=%s debug=%s hardware=%s android=%s sdk=%s incremental=%s manufacturer=%s brand=%s model=%s device=%s product=%s supportedAbis=%s",
                 reason,
                 BuildConfig.VERSION_NAME,
                 BuildConfig.VERSION_CODE,
-                BuildConfig.FLAVOR_mode,
-                BuildConfig.FLAVOR_abi,
+                com.fongmi.android.tv.device.DeviceModePolicy.current().flavorName(),
+                BuildConfig.FLAVOR,
                 BuildConfig.DEBUG,
                 hardwareAccelerated,
                 Build.VERSION.RELEASE,
@@ -730,11 +710,6 @@ public class Setting {
         return Prefers.getString("shell_proxy_rules");
     }
 
-    public static void putShellProxyRules(String rules) {
-        Prefers.put("shell_proxy_rules", rules);
-        ProxySetting.apply();
-    }
-
     public static void putShellProxyConfig(String url, String rules) {
         Prefers.put("shell_proxy_url", url);
         Prefers.put("shell_proxy_rules", rules);
@@ -746,26 +721,12 @@ public class Setting {
         return Prefers.getString("shell_proxy_url");
     }
 
-    public static void putShellProxyUrl(String url) {
-        Prefers.put("shell_proxy_url", url);
-        ProxySetting.apply();
-    }
-
     public static String getShellProxyHosts() {
         return Prefers.getString("shell_proxy_hosts", "*");
     }
 
-    public static void putShellProxyHosts(String hosts) {
-        Prefers.put("shell_proxy_hosts", hosts);
-        ProxySetting.apply();
-    }
-
     public static boolean getUpdate() {
         return Prefers.getBoolean("update", true);
-    }
-
-    public static void putUpdate(boolean update) {
-        Prefers.put("update", update);
     }
 
     public static String getUpdateSource() {
@@ -915,10 +876,6 @@ public class Setting {
         return Prefers.getBoolean("theme_color_enabled");
     }
 
-    public static void putThemeColorEnabled(boolean enabled) {
-        Prefers.put("theme_color_enabled", enabled);
-    }
-
     public static int getWallColor() {
         return Prefers.getInt("wall_color", 0);
     }
@@ -939,10 +896,10 @@ public class Setting {
     }
 
     private static boolean hasLegacyFileAccess() {
-        boolean read = ContextCompat.checkSelfPermission(App.get(), Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
-        boolean write = ContextCompat.checkSelfPermission(App.get(), Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        boolean read = ContextCompat.checkSelfPermission(AppContext.current().context(), Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        boolean write = ContextCompat.checkSelfPermission(AppContext.current().context(), Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
         boolean legacy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Environment.isExternalStorageLegacy();
-        return hasLegacyFileAccess(Build.VERSION.SDK_INT, App.get().getApplicationInfo().targetSdkVersion, read, write, legacy);
+        return hasLegacyFileAccess(Build.VERSION.SDK_INT, AppContext.current().context().getApplicationInfo().targetSdkVersion, read, write, legacy);
     }
 
     static boolean hasLegacyFileAccess(int sdkInt, int targetSdk, boolean read, boolean write, boolean legacyStorage) {
@@ -953,7 +910,7 @@ public class Setting {
 
     public static boolean hasFileManager() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
-        return new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + App.get().getPackageName())).resolveActivity(App.get().getPackageManager()) != null || new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).resolveActivity(App.get().getPackageManager()) != null;
+        return new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + AppContext.current().context().getPackageName())).resolveActivity(AppContext.current().context().getPackageManager()) != null || new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).resolveActivity(AppContext.current().context().getPackageManager()) != null;
     }
 
     public static String getAudioConfig() {
@@ -1063,10 +1020,6 @@ public class Setting {
         return clampTmdbModel(Prefers.getInt("tmdb_model", TMDB_MODEL_NATIVE));
     }
 
-    public static void putTmdbModel(int model) {
-        Prefers.put("tmdb_model", clampTmdbModel(model));
-    }
-
     private static int clampTmdbModel(int model) {
         return model == TMDB_MODEL_NATIVE ? TMDB_MODEL_NATIVE : TMDB_MODEL_NATIVE;
     }
@@ -1080,11 +1033,6 @@ public class Setting {
         }
         int mode = clampDetailInteractionMode(Prefers.getInt("detail_interaction_mode", DETAIL_INTERACTION_ORIGINAL));
         return mode == DETAIL_INTERACTION_SYSTEM && !isTmdbEnabled() ? DETAIL_INTERACTION_ORIGINAL : mode;
-    }
-
-    public static void putDetailInteractionMode(int mode) {
-        int value = clampDetailInteractionMode(mode);
-        putDetailOpenMode(value == DETAIL_INTERACTION_ORIGINAL ? DETAIL_OPEN_DIRECT : DETAIL_OPEN_ORIGINAL_ENHANCED);
     }
 
     private static int clampDetailInteractionMode(int mode) {
@@ -1154,10 +1102,6 @@ public class Setting {
     }
 
     @Deprecated
-    public static void putAiRecommendation(boolean enabled) {
-        putPersonalRecommendation(enabled);
-    }
-
     private static int clampTmdbMatchMode(int mode) {
         if (mode == TMDB_MATCH_STRICT || mode == TMDB_MATCH_SMART || mode == TMDB_MATCH_STRICT_DIALOG || mode == TMDB_MATCH_SMART_DIALOG) return mode;
         return TMDB_MATCH_SMART;
@@ -1165,10 +1109,6 @@ public class Setting {
 
     public static boolean isTmdbDetailBackdropSlide() {
         return Prefers.getBoolean("tmdb_detail_backdrop_slide", true);
-    }
-
-    public static void putTmdbDetailBackdropSlide(boolean enabled) {
-        Prefers.put("tmdb_detail_backdrop_slide", enabled);
     }
 
     public static boolean isTmdbDetailPage() {
@@ -1250,17 +1190,6 @@ public class Setting {
         return isTmdbDetailPage() && isTmdbCinemaStyle();
     }
 
-    public static void putSearchDetailPage(boolean enabled) {
-        putDetailOpenMode(enabled ? DETAIL_OPEN_ENHANCED : DETAIL_OPEN_DIRECT);
-    }
-
-    public static int nextDetailOpenMode() {
-        int[] modes = {DETAIL_OPEN_ORIGINAL_ENHANCED, DETAIL_OPEN_FUSION, DETAIL_OPEN_ENHANCED, DETAIL_OPEN_PLAYER, DETAIL_OPEN_DIRECT};
-        int mode = getDetailOpenMode();
-        for (int i = 0; i < modes.length; i++) if (modes[i] == mode) return modes[(i + 1) % modes.length];
-        return DETAIL_OPEN_ORIGINAL_ENHANCED;
-    }
-
     private static int clampDetailOpenMode(int mode) {
         if (mode == DETAIL_OPEN_CINEMA) return DETAIL_OPEN_ENHANCED;
         if (mode == DETAIL_OPEN_FUSION || mode == DETAIL_OPEN_ENHANCED || mode == DETAIL_OPEN_DIRECT || mode == DETAIL_OPEN_PLAYER || mode == DETAIL_OPEN_ORIGINAL_ENHANCED) return mode;
@@ -1298,7 +1227,7 @@ public class Setting {
     }
 
     public static boolean getTmdbEpisodeGridMode() {
-        return Prefers.getBoolean("tmdb_episode_grid_mode", !"mobile".equals(BuildConfig.FLAVOR_mode));
+        return Prefers.getBoolean("tmdb_episode_grid_mode", !!com.fongmi.android.tv.device.DeviceModePolicy.current().isTv());
     }
 
     public static void putTmdbEpisodeGridMode(boolean gridMode) {
@@ -1585,20 +1514,12 @@ public class Setting {
         return getIntroSkipMode() != INTRO_SKIP_OFF;
     }
 
-    public static void putAutoSkipIntroOutro(boolean enabled) {
-        putIntroSkipMode(enabled ? INTRO_SKIP_AUTO : INTRO_SKIP_OFF);
-    }
-
     /**
      * 允许跳过的片段类型位掩码。默认回顾 + 片头 + 片尾，预告不默认开——预告在片尾之后，
      * 跳掉它等于直接进下一集，属于更激进的行为，让用户自己选。
      */
     public static int getIntroSkipKinds() {
         return Prefers.getInt("intro_skip_kinds", INTRO_SKIP_KIND_DEFAULT);
-    }
-
-    public static void putIntroSkipKinds(int kinds) {
-        Prefers.put("intro_skip_kinds", kinds & INTRO_SKIP_KIND_ALL);
     }
 
     public static boolean isIntroSkipKindEnabled(int kind) {

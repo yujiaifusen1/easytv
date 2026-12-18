@@ -27,7 +27,7 @@
     <string name="detail_content">Summary: <xliff:g name="name">%s</xliff:g></string>
     <string name="detail_desc">Summary</string>
     <string name="detail_episode">Episode</string>
-    <string name="detail_episode_season_context">Episode · Season %1$d</string>
+    <string name="detail_episode_season_context">Season %1$d</string>
     <string name="detail_episode_reverse">Reverse</string>
     <string name="detail_episode_forward">Forward</string>
     <string name="detail_episode_view_grid">Grid</string>
@@ -1379,15 +1379,9 @@
     <string name="disc_menu_navigation">Menu navigation</string>
     <string name="disc_menu_touch_hint">Tap the disc buttons directly, or select with these controls.</string>
     <string name="mpv_config_target">%1$s · %2$s</string>
-    <string name="mpv_config_default">Default</string>
-    <string name="mpv_config_local">Local mpv.conf</string>
-    <string name="mpv_config_url">URL mpv.conf</string>
     <string name="mpv_config_name_hint">Name (optional)</string>
     <string name="mpv_config_history">History</string>
-    <string name="mpv_config_history_empty">No MPV config history</string>
     <string name="mpv_config_script_hint">Script URL or choose local script</string>
-    <string name="mpv_config_scripts_count">%1$d scripts</string>
-    <string name="mpv_config_custom_buttons">Script buttons</string>
     <string name="mpv_config_custom_button_new">New script button</string>
     <string name="mpv_config_custom_button_new_desc">Add a button to the player controls</string>
     <string name="mpv_config_custom_button_title">Script buttons</string>
@@ -1417,7 +1411,6 @@
     <string name="mpv_config_custom_button_delete_message">Delete “%1$s”?</string>
     <string name="mpv_config_custom_button_saved">Custom button saved</string>
     <string name="mpv_config_custom_buttons_limit">You can add up to 8 custom buttons</string>
-    <string name="mpv_config_custom_buttons_invalid">Invalid custom button id</string>
     <string name="mpv_config_custom_button_trigger">Trigger</string>
     <string name="mpv_config_custom_button_trigger_click">Click</string>
     <string name="mpv_config_custom_button_trigger_long">Long press</string>
@@ -1436,10 +1429,6 @@
     <string name="mpv_config_script_import_file">Import script file</string>
     <string name="mpv_config_script_import_file_desc">Choose a Lua/JS script file from this device</string>
     <string name="mpv_config_saved">MPV config saved. Reopen playback to apply it.</string>
-    <string name="mpv_config_empty">MPV config is empty</string>
-    <string name="mpv_config_file_invalid">Invalid mpv.conf file</string>
-    <string name="mpv_config_url_invalid">Invalid mpv.conf URL</string>
-    <string name="mpv_config_download_empty">Downloaded mpv.conf is empty</string>
     <string name="mpv_config_new">New</string>
     <string name="mpv_config_in_use">In use</string>
     <string name="mpv_config_more">More actions</string>
@@ -1457,7 +1446,6 @@
     <string name="mpv_config_name">Name</string>
     <string name="mpv_config_name_optional">Name (optional)</string>
     <string name="mpv_config_name_example">For example: 4K playback</string>
-    <string name="mpv_config_name_required">Enter a config name</string>
     <string name="mpv_config_method">Config method</string>
     <string name="mpv_config_choose_action">Choose a creation method</string>
     <string name="mpv_config_text_edit">Create text config</string>
@@ -1474,14 +1462,8 @@
     <string name="mpv_config_encoding">Encoding  UTF-8</string>
     <string name="mpv_config_stats">Lines: %1$d    Characters: %2$d</string>
     <string name="mpv_config_no_profiles">No configs yet. Tap New to create or import one.</string>
-    <string name="mpv_config_profile_missing">The config no longer exists</string>
     <string name="mpv_config_profile_saved">Config saved</string>
     <string name="mpv_config_switched">Now using “%1$s”. Reopen playback to apply it.</string>
-    <string name="mpv_config_text">Text config</string>
-    <string name="mpv_config_untitled">Untitled config</string>
-    <string name="mpv_config_too_large">Config text must be smaller than 1 MB</string>
-    <string name="mpv_config_write_failed">Unable to write the MPV config file</string>
-    <string name="mpv_config_script_exists">A script with this name already exists</string>
     <string name="mpv_config_default_copy">Default config copy</string>
     <string name="mpv_config_current">Currently using: %1$s</string>
     <string name="mpv_config_apply_selected">Apply selected</string>
@@ -3119,4 +3101,138 @@
     <string name="plugin_manager_perm_episode_data">Episode data (plugin.data.episode)</string>
     <string name="plugin_panel_title">Plugin panel</string>
     <string name="crash_action_failed">Action failed. Please try again.</string>
+    <string name="app_history">History</string>
+
+    <string name="app_keep">Keep</string>
+    <string name="control_other">Other</string>
+    <string name="device_scan">Please scan WebHTV QRCode to bind</string>
+    <string name="menu_delete">Delete</string>
+    <string name="menu_push_apk">Push APK</string>
+    <string name="menu_push_play">Push playback</string>
+    <string name="menu_reset">Reset</string>
+    <string name="menu_sync">Sync</string>
+    <string name="nav_vod">Vod</string>
+    <string name="push_clip">Push clipboard content</string>
+    <string name="nav_live">Live</string>
+    <string name="menu_search">Search</string>
+    <string name="menu_site">Site</string>
+    <string name="home_history">History</string>
+    <string name="push_info">Scan QR Code or enter the URL in browser\n<xliff:g name="name">%s</xliff:g></string>
+
+    <string name="vod_home">Home</string>
+
+    <string name="live_source_select">Select live source</string>
+    <string name="detail_search">Searching <xliff:g name="name">%s</xliff:g></string>
+    <string name="live_control_pip">PiP</string>
+    <string name="dialog_delete_keep">All keep records will be removed.</string>
+    <string name="live_epg_default">Follow live source</string>
+    <string name="live_program_current">Live</string>
+    <string name="live_epg_empty">Enter an EPG URL or select a source below</string>
+    <string name="live_epg_apply">Use</string>
+    <string name="live_epg_save">Save</string>
+    <string name="live_control_action">Actions</string>
+    <string name="live_control_config">Subscription</string>
+    <string name="live_control_display_style">Display Style</string>
+    <string name="live_control_epg">EPG source</string>
+    <string name="live_control_list_readable">Readable</string>
+    <string name="live_control_list_transparent">Transparent</string>
+    <string name="live_control_play">Sources</string>
+    <string name="live_control_player">Player</string>
+    <string name="live_control_preference">Preference</string>
+    <string name="live_epg_delete">Delete</string>
+    <string name="live_epg_edit">Edit</string>
+    <string name="live_epg_follow">Source</string>
+    <string name="live_epg_hint">XML/GZ or {name}/{date} template URL</string>
+    <string name="live_epg_select">Select EPG source</string>
+    <string name="filter_reset">Filters cleared</string>
+    <string name="home_cast">Cast</string>
+    <string name="home_custom_csp">Site injection</string>
+    <string name="home_custom_csp_off">Site injection: Off</string>
+    <string name="home_custom_csp_on">Site injection: On</string>
+    <string name="home_history_button">History</string>
+    <string name="home_keep">Keep</string>
+    <string name="home_live">Live</string>
+    <string name="home_push">Push</string>
+    <string name="home_search">Search</string>
+    <string name="home_setting">Setting</string>
+    <string name="home_vod">Vod</string>
+    <string name="home_recommend">Recommend</string>
+    <string name="home">Home</string>
+    <string name="apk_push_failed">APK push failed: %1$s</string>
+    <string name="apk_push_invalid">Select a valid APK file</string>
+    <string name="apk_push_method_target">Target: %1$s</string>
+    <string name="apk_push_no_space">Not enough storage to prepare the APK</string>
+    <string name="apk_push_preparing">Preparing APK...</string>
+    <string name="apk_push_progress">Pushing APK · %1$d%% · %2$s / %3$s</string>
+    <string name="apk_push_read_failed">Unable to read the selected APK</string>
+    <string name="apk_push_ready">Push APK · %1$s · %2$s</string>
+    <string name="apk_push_receiver_unsupported">The receiving device does not support APK push. Update WebHTV first.</string>
+    <string name="apk_push_select_device">Push APK · Select receiving device</string>
+    <string name="apk_push_success">APK sent. Confirm installation on the receiving device.</string>
+    <string name="apk_push_url_failed">APK link push failed</string>
+    <string name="apk_push_url_failed_reason">APK link push failed: %1$s</string>
+    <string name="apk_push_url_hint">HTTPS APK link</string>
+    <string name="apk_push_url_invalid">Enter a valid HTTPS APK link without credentials</string>
+    <string name="apk_push_url_required">Enter an HTTPS APK link</string>
+    <string name="apk_push_url_send">Send link</string>
+    <string name="apk_push_url_sent">Link sent. The TV is downloading the APK.</string>
+    <string name="apk_push_url_target">Push APK link · %1$s</string>
+    <string name="apk_push_url_unsupported">The receiving device does not support APK link push. Update WebHTV first.</string>
+    <string name="push_play_failed">Playback push failed</string>
+    <string name="push_play_failed_reason">Playback push failed: %1$s</string>
+    <string name="push_play_select_device">Push playback · Select receiving device</string>
+    <string name="push_play_success">Playback URL sent</string>
+    <string name="push_play_target">Push playback · %1$s</string>
+    <string name="push_play_url_required">Enter a playback URL</string>
+    <string-array name="select_background">
+        <item>Off</item>
+        <item>On</item>
+    </string-array>
+    <string-array name="select_pad_live_mode">
+        <item>Fullscreen</item>
+        <item>Standard</item>
+    </string-array>
+    <string name="shortcut">Shortcut has been added.</string>
+    <string name="apk_push_method_title">Push APK</string>
+    <string name="apk_push_method_local">Choose local APK</string>
+    <string name="apk_push_method_link">Push by link</string>
+    <string name="live_program_empty">No program guide</string>
+    <string name="menu_more">More</string>
+    <string name="live_program_title">Program guide</string>
+    <string name="dialog_clear">Clear</string>
+
+    <!--
+        ADR-0081：以下 19 个键此前**只**定义在 values-television*，但引用它们的是
+        base layout（layout/dialog_control_phone.xml、layout/dialog_timer.xml、
+        layout/activity_setting_personal.xml、layout/dialog_home_button.xml）和
+        主源集 Java（HistoryActivity/HomeActivityTv/SettingPersonalActivity/
+        HomeButtonDialog/CollectActivity）。
+
+        后果：非 television 配置（也就是手机）下取这些 string 会抛
+        Resources$NotFoundException。TimerDialog 是最直接的例子——
+        DialogTimerBinding 用 base 的 dialog_timer.xml，打开定时器对话框就崩。
+        fastRelease 跳过了 lint，所以这个缺陷从 c6 单包化起一直没被发现。
+
+        这里补的是英文默认值（与 values/ 的既有语言一致）；values-television*
+        的中文/尺寸变体仍然覆盖它们，电视端行为不变。
+    -->
+    <string name="setting_home_buttons">Home buttons</string>
+    <string name="home_buttons_selected">%1$d/%2$d enabled</string>
+    <string name="home_buttons_reset">Reset</string>
+    <string name="collect_result">Search results for <xliff:g name="name">%s</xliff:g></string>
+    <string name="dialog_delete_record">Delete all records?</string>
+    <string name="dialog_delete_history">All viewing history will be deleted.</string>
+    <string name="timer_delay">Delay 5 minutes</string>
+    <string name="timer_cancel">Cancel timer</string>
+    <string name="timer_60">1 hour</string>
+    <string name="timer_30">30 minutes</string>
+    <string name="timer_15">15 minutes</string>
+    <string name="timer_5">5 minutes</string>
+    <string name="control_track">Track</string>
+    <string name="control_speed">Speed</string>
+    <string name="control_scale">Scale</string>
+    <string name="control_episode_column">Long title columns</string>
+    <string name="control_episode_column_double">Double</string>
+    <string name="control_episode_column_single">Single</string>
+    <string name="control_compact_episode_title">Compact title</string>
 </resources>

@@ -8,6 +8,7 @@ import java.nio.file.Path;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class DanmakuBundleEndpointSourceTest {
 
@@ -42,7 +43,9 @@ public class DanmakuBundleEndpointSourceTest {
         // 输入框回填若用 getEffectiveApiUrl()，用户不改直接确定，putApiUrl 会把运行时的本机
         // 回环地址固化进 prefs——换包后就是一个死地址，且再也不回退。
         for (String flavor : new String[]{"leanback", "mobile"}) {
-            String source = read(sourcePath(flavor, "java", "com", "fongmi", "android", "tv", "ui", "dialog", "DanmakuApiDialog.java"));
+            String source = read(sourcePath("main", "java", "com", "fongmi", "android", "tv", "ui", "dialog",
+                    "tv".equals(flavor) ? "tv" : "phone",
+                    "tv".equals(flavor) ? "DanmakuApiDialogTv.java" : "DanmakuApiDialogPhone.java"));
             String initView = methodBody(source, "protected void initView()", "protected void initEvent()");
             // 只看真正回填的那一行；方法体里的注释会提到被排除的方法名。
             String prefill = initView.lines().filter(line -> line.contains("binding.text.setText(")).findFirst().orElse("");
@@ -61,7 +64,7 @@ public class DanmakuBundleEndpointSourceTest {
         assertTrue(serviceAt > 0);
         String isService = source.substring(serviceAt);
 
-        assertTrue(probe.contains("readPorts(new File(NodeBundle.dir(App.get()), \"port\"))"));
+        assertTrue(probe.contains("readPorts(new File(NodeBundle.dir(AppContext.current().context()), \"port\"))"));
         assertTrue(probe.contains("candidate == catPort"));
         assertTrue(probe.contains("isDanmakuService(client, candidate)"));
         assertTrue(probe.contains("Task.execute("));
@@ -160,7 +163,9 @@ public class DanmakuBundleEndpointSourceTest {
         return source.substring(from, to);
     }
 
+    /** 读文件；路径不存在时交给 SourcePaths 补 Tv/Phone 后缀（见 sourcePath 的注释）。 */
     private static String read(Path path) throws Exception {
+        if (!Files.exists(path)) path = SourcePaths.resolve(path.toString());
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
     }
 
@@ -168,7 +173,7 @@ public class DanmakuBundleEndpointSourceTest {
         Path path = Path.of("src", parts[0], parts[1]);
         for (int i = 2; i < parts.length; i++) path = path.resolve(parts[i]);
         if (Files.exists(path)) return path;
-        path = Path.of("app", "src", parts[0], parts[1]);
+        path = Path.of("src", parts[0], parts[1]);
         for (int i = 2; i < parts.length; i++) path = path.resolve(parts[i]);
         return path;
     }

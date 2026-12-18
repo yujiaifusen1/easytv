@@ -25,14 +25,16 @@ import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.setting.CustomCspSetting;
 import com.fongmi.android.tv.setting.InterfaceFailoverPolicy;
 import com.fongmi.android.tv.setting.InterfaceFailoverState;
-import com.fongmi.android.tv.setting.InterfaceOrderStore;
 import com.fongmi.android.tv.setting.GroupRuleConfig;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.core.setting.SettingSource;
+import com.fongmi.android.tv.setting.SettingKeys;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.UrlUtil;
-import com.fongmi.android.tv.web.ext.WebHomeExtensionRegistry;
+import com.fongmi.android.tv.api.webhome.WebHomeExtensionRegistry;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.bean.Doh;
 import com.github.catvod.bean.Header;
 import com.github.catvod.bean.Proxy;
@@ -42,14 +44,28 @@ import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 public class VodConfig extends BaseConfig {
+
+    /**
+     * Starts the local HTTP server before a config load. Injected by the server side at
+     * startup rather than called statically, because {@code api -> server} was a
+     * bidirectional package edge and starting a server is not config loading.
+     */
+    private static volatile Runnable serverStarter;
+
+    public static void onServerStart(Runnable starter) {
+        serverStarter = starter;
+    }
+
+    static void ensureServer() {
+        Runnable starter = serverStarter;
+        if (starter != null) starter.run();
+    }
 
     private static final String TAG = VodConfig.class.getSimpleName();
 
@@ -113,6 +129,11 @@ public class VodConfig extends BaseConfig {
     public void load(Callback callback) {
         abandonFailover();
         super.load(callback);
+    }
+
+    /** Load with the default no-op callback; avoids callers constructing one (bean -> impl). */
+    public void load() {
+        load(new Callback());
     }
 
     private void loadFailoverAttempt(Config config, Callback callback) {
@@ -216,7 +237,7 @@ public class VodConfig extends BaseConfig {
             SpiderDebug.log("tmdb-credential", "config-candidate skip candidate=%s config=%s", candidateApiKey != null && !candidateApiKey.isEmpty(), config != null);
             return;
         }
-        boolean userReady = TmdbConfig.objectFrom(Setting.getTmdbConfig()).isReady();
+        boolean userReady = TmdbConfig.objectFrom(SettingSource.current().getString(SettingKeys.TMDB_CONFIG, "")).isReady();
         SubscriptionTmdbCredentialStore.Scope scope = SubscriptionTmdbCredentialStore.currentScope();
         boolean urlMatch = scope.isAvailable() && scope.getConfigUrl().equals(normalizeConfigUrl(config.getUrl()));
         SpiderDebug.log("tmdb-credential", "config-candidate present=true userReady=%s scopeAvailable=%s scopeId=%d configId=%d urlMatch=%s",
@@ -226,7 +247,7 @@ public class VodConfig extends BaseConfig {
             return;
         }
         if (!scope.isAvailable() || scope.getConfigId() != config.getId() || !scope.getConfigUrl().equals(normalizeConfigUrl(config.getUrl()))) return;
-        if (TmdbConfig.objectFrom(Setting.getTmdbConfig()).isReady()) {
+        if (TmdbConfig.objectFrom(SettingSource.current().getString(SettingKeys.TMDB_CONFIG, "")).isReady()) {
             SubscriptionTmdbCredentialStore.discardCredential();
             return;
         }
@@ -611,7 +632,7 @@ public class VodConfig extends BaseConfig {
     }
 
     public List<Doh> getDoh() {
-        List<Doh> items = Doh.get(App.get());
+        List<Doh> items = Doh.get(AppContext.current().context());
         if (doh == null) return items;
         items.removeAll(doh);
         items.addAll(doh);

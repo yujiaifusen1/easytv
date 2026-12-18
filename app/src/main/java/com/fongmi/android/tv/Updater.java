@@ -17,7 +17,9 @@ import com.fongmi.android.tv.bean.Update;
 import com.fongmi.android.tv.db.AppDatabase;
 import com.fongmi.android.tv.impl.UpdateListener;
 import com.fongmi.android.tv.setting.Setting;
-import com.fongmi.android.tv.ui.dialog.UpdateDialog;
+import com.fongmi.android.tv.core.setting.SettingSource;
+import com.fongmi.android.tv.setting.SettingKeys;
+
 import com.fongmi.android.tv.utils.PermissionUtil;
 import com.fongmi.android.tv.utils.FileUtil;
 import com.fongmi.android.tv.utils.Github;
@@ -33,6 +35,7 @@ import com.fongmi.android.tv.update.UpdateRoutePlanner;
 import com.fongmi.android.tv.update.UpdateTarget;
 import com.fongmi.android.tv.update.UpdateTransfer;
 import com.fongmi.android.tv.utils.GithubProxy;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.utils.Path;
 
 import org.json.JSONArray;
@@ -70,7 +73,7 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
     };
 
     private WeakReference<FragmentActivity> activityRef;
-    private UpdateDialog dialog;
+    private Object dialog;
     private UpdateTransfer transfer;
     private List<UpdateTarget> routes;
     private int routeIndex;
@@ -103,13 +106,17 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
     }
 
     private String getName() {
-        return BuildConfig.FLAVOR_mode + "-" + BuildConfig.FLAVOR_abi;
+        // lite 与 full 是两个独立安装包（chaquo 用属性开关，不是 flavor），共用同一个
+        // 清单名会让 full 用户被「升级」成 lite，装完 Python 站源消失。这里按构建类型
+        // 分开取清单：<mode>-<abi>[-full]。
+        String base = com.fongmi.android.tv.device.DeviceModePolicy.current().flavorName() + "-" + BuildConfig.FLAVOR;
+        return BuildConfig.FULL_EDITION ? base + "-full" : base;
     }
 
     public Updater force() {
         force = true;
         Notify.show(R.string.update_check);
-        Setting.putUpdate(true);
+        SettingSource.current().put(SettingKeys.UPDATE, true);
         return this;
     }
 
@@ -121,7 +128,7 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
             restoreDialog(activity);
             return;
         }
-        if (!Setting.getUpdate()) return;
+        if (!SettingSource.current().getBoolean(SettingKeys.UPDATE, true)) return;
         Task.execute(() -> doInBackground(activity, forceCheck));
     }
 
@@ -367,7 +374,9 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
         dismiss();
         Notify.dismissToast();
         String channel = selected == null ? Update.CHANNEL_STABLE : selected.channel;
-        dialog = UpdateDialog.create().stable(stable).beta(beta).selected(channel).listener(this).show(activity);
+        dialog = com.fongmi.android.tv.device.DeviceModePolicy.current().isTv()
+                ? com.fongmi.android.tv.ui.dialog.tv.UpdateDialogTv.create().stable(stable).beta(beta).selected(channel).listener(this).show(activity)
+                : com.fongmi.android.tv.ui.dialog.phone.UpdateDialogPhone.create().stable(stable).beta(beta).selected(channel).listener(this).show(activity);
     }
 
     @Override
@@ -448,7 +457,7 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
     private List<UpdateTarget> getRoutes(Update update) {
         try {
             GithubProxy.Config github = GithubProxy.config();
-            String endpoint = update.oci == null ? "" : OciMirror.resolve(Setting.getUpdateOciMirror(), Setting.getUpdateOciMirrorUrl(), update.oci);
+            String endpoint = update.oci == null ? "" : OciMirror.resolve(Setting.getUpdateOciMirror(), SettingSource.current().getString(SettingKeys.UPDATE_OCI_MIRROR_URL, ""), update.oci);
             return UpdateRoutePlanner.plan(Setting.getUpdateSource(), update.githubUrl, update.oci, github, endpoint);
         } catch (Exception e) {
             return List.of();
@@ -484,7 +493,7 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
             dismiss();
             return;
         }
-        Setting.putUpdate(false);
+        SettingSource.current().put(SettingKeys.UPDATE, false);
         if (transfer != null) transfer.cancel();
         transfer = null;
         dismiss();
@@ -502,7 +511,8 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
 
     private void dismiss() {
         try {
-            if (dialog != null) dialog.dismissAllowingStateLoss();
+            if (dialog instanceof com.fongmi.android.tv.ui.dialog.tv.UpdateDialogTv tv) tv.dismissAllowingStateLoss();
+            else if (dialog instanceof com.fongmi.android.tv.ui.dialog.phone.UpdateDialogPhone phone) phone.dismissAllowingStateLoss();
         } catch (Exception ignored) {
         } finally {
             dialog = null;
@@ -525,7 +535,10 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
         lastSpeed = speed;
         lastElapsed = elapsed;
         if (dialog == null) return;
-        if (!dialog.setProgress(progress, bytes, total, speed, elapsed)) dialog = null;
+        boolean ok = dialog instanceof com.fongmi.android.tv.ui.dialog.tv.UpdateDialogTv tv
+                    ? tv.setProgress(progress, bytes, total, speed, elapsed)
+                    : ((com.fongmi.android.tv.ui.dialog.phone.UpdateDialogPhone) dialog).setProgress(progress, bytes, total, speed, elapsed);
+        if (!ok) dialog = null;
     }
 
     @Override
@@ -588,7 +601,7 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
 
     private boolean validatePackage(File file, Update update, boolean checksumVerified) {
         try {
-            PackageManager manager = App.get().getPackageManager();
+            PackageManager manager = AppContext.current().context().getPackageManager();
             int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
             PackageInfo archive = manager.getPackageArchiveInfo(file.getAbsolutePath(), flags);
             PackageInfo installed = manager.getPackageInfo(BuildConfig.APPLICATION_ID, flags);

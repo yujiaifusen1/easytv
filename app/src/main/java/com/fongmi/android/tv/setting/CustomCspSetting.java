@@ -8,9 +8,10 @@ import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.bean.Live;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Style;
-import com.fongmi.android.tv.gson.ExtAdapter;
+import com.fongmi.android.tv.bean.ExtAdapter;
 import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.utils.UrlUtil;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.Path;
@@ -311,19 +312,19 @@ public class CustomCspSetting {
         ensureFileAccess();
         File file = file(id, "index.html");
         Path.copy(source, file);
-        if (!source.exists() || !file.exists() || !Arrays.equals(Path.readToByte(source), Path.readToByte(file))) throw new IllegalStateException(App.get().getString(R.string.setting_custom_csp_save_failed, file.getAbsolutePath()));
+        if (!source.exists() || !file.exists() || !Arrays.equals(Path.readToByte(source), Path.readToByte(file))) throw new IllegalStateException(AppContext.current().context().getString(R.string.setting_custom_csp_save_failed, file.getAbsolutePath()));
     }
 
     public static String copyFile(File source, String id) {
         ensureFileAccess();
-        if (source == null || !source.isFile()) throw new IllegalStateException(App.get().getString(R.string.setting_custom_csp_save_failed, ""));
+        if (source == null || !source.isFile()) throw new IllegalStateException(AppContext.current().context().getString(R.string.setting_custom_csp_save_failed, ""));
         File file = file(id, source.getName());
         try {
             if (!source.getCanonicalPath().equals(file.getCanonicalPath())) Path.copy(source, file);
         } catch (Exception e) {
             Path.copy(source, file);
         }
-        if (!file.exists() || !Arrays.equals(Path.readToByte(source), Path.readToByte(file))) throw new IllegalStateException(App.get().getString(R.string.setting_custom_csp_save_failed, file.getAbsolutePath()));
+        if (!file.exists() || !Arrays.equals(Path.readToByte(source), Path.readToByte(file))) throw new IllegalStateException(AppContext.current().context().getString(R.string.setting_custom_csp_save_failed, file.getAbsolutePath()));
         return localUrl(id, source.getName());
     }
 
@@ -357,11 +358,11 @@ public class CustomCspSetting {
     }
 
     private static void ensureFileAccess() {
-        if (!Setting.hasFileAccess()) throw new IllegalStateException(App.get().getString(R.string.setting_custom_csp_permission_required));
+        if (!Setting.hasFileAccess()) throw new IllegalStateException(AppContext.current().context().getString(R.string.setting_custom_csp_permission_required));
     }
 
     private static void ensureWritten(File file, String text) {
-        if (!file.exists() || !TextUtils.equals(Path.read(file), text)) throw new IllegalStateException(App.get().getString(R.string.setting_custom_csp_save_failed, file.getAbsolutePath()));
+        if (!file.exists() || !TextUtils.equals(Path.read(file), text)) throw new IllegalStateException(AppContext.current().context().getString(R.string.setting_custom_csp_save_failed, file.getAbsolutePath()));
     }
 
     public static File dir() {
@@ -455,10 +456,6 @@ public class CustomCspSetting {
         return registry.isEnabled() && registry.getItems().stream().anyMatch(item -> item.isEnabled() && item.isLive() && item.isValid());
     }
 
-    public static int countEnabled() {
-        return count().active();
-    }
-
     public static int countItems() {
         return load().getItems().size();
     }
@@ -516,20 +513,6 @@ public class CustomCspSetting {
         item.setType(3);
         item.setApi(API_BUILTIN);
         return item;
-    }
-
-    public static Item createDefaultLiveItem() {
-        Item item = new Item();
-        item.setId("live_" + System.currentTimeMillis() + "_" + Long.toHexString(System.nanoTime()));
-        item.setKind(KIND_LIVE);
-        item.setType(0);
-        item.setPlayerType(2);
-        item.setUa("okhttp");
-        return item;
-    }
-
-    public static Item createDefaultOtherItem() {
-        return otherItem(ROOT_OTHER_FIELD_LIST.get(1), defaultOtherValue(ROOT_OTHER_FIELD_LIST.get(1)));
     }
 
     public static List<String> otherFields() {

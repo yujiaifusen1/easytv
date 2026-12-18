@@ -35,14 +35,14 @@ public class TmdbDetailDirectPlayTransitionSourceTest {
         String closeMethod = methodBody(source, "private void closeDetailFullscreenPlayer()");
 
         assertTrue(closeMethod.contains("detailPlayerFullscreenPending = false;"));
-        assertTrue(closeMethod.contains("inlinePlaybackGeneration++;"));
+        assertTrue(closeMethod.contains("inlineState.playbackGeneration++;"));
         assertTrue(closeMethod.contains("currentInlineResult = null;"));
     }
 
     @Test
     public void directPlaybackSnapshotUsesLanguageIdentityAndUnifiedOverviewPolicy() throws Exception {
         String source = Files.readString(
-                Paths.get("src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java"), StandardCharsets.UTF_8);
+                Paths.get("src/main/java/com/fongmi/android/tv/ui/activity/VideoActivityTv.java"), StandardCharsets.UTF_8);
 
         assertTrue(source.contains("TmdbDetailCache.take(getIntent().getStringExtra(TmdbDetailCache.EXTRA_KEY), getTmdbItem(), currentTmdbLanguage())"));
         assertFalse(source.contains("TmdbDetailCache.take(getIntent().getStringExtra(TmdbDetailCache.EXTRA_KEY), getTmdbItem())"));
@@ -65,7 +65,7 @@ public class TmdbDetailDirectPlayTransitionSourceTest {
         // 自增代际、不接替请求的两处：必须在投递新请求之前同步释放
         String switchMethod = methodBody(source, "private boolean refreshAndSwitchInlinePlayer(int playerType)");
         assertFalse("refreshAndSwitchInlinePlayer must exist", switchMethod.isEmpty());
-        int switchGeneration = switchMethod.indexOf("++inlinePlaybackGeneration");
+        int switchGeneration = switchMethod.indexOf("++inlineState.playbackGeneration");
         int switchRelease = switchMethod.indexOf("releaseInlinePlaybackPending();");
         int switchSubmit = switchMethod.indexOf("detailTasks.submit(");
         assertTrue("refreshAndSwitchInlinePlayer must release the loading flag of the request it invalidates",
@@ -76,16 +76,16 @@ public class TmdbDetailDirectPlayTransitionSourceTest {
         String cancelMethod = methodBody(source, "private void cancelPendingInlinePlayerSwitch()");
         assertFalse("cancelPendingInlinePlayerSwitch must exist", cancelMethod.isEmpty());
         assertTrue("cancelPendingInlinePlayerSwitch must release the loading flag of the request it invalidates",
-                cancelMethod.contains("inlinePlaybackGeneration++;")
+                cancelMethod.contains("inlineState.playbackGeneration++;")
                         && cancelMethod.contains("releaseInlinePlaybackPending();"));
 
         // 选择面变更不自增代际，只能由回调按归属释放
         String playMethod = methodBody(source, "private void playInline(long resumePosition, String failedUrl, String failureMessage)");
         assertFalse("playInline must exist", playMethod.isEmpty());
-        int markGeneration = playMethod.indexOf("++inlinePlaybackGeneration");
+        int markGeneration = playMethod.indexOf("++inlineState.playbackGeneration");
         assertTrue("playInline must record the generation that owns the pending flag",
                 markGeneration >= 0
-                        && playMethod.indexOf("inlinePlaybackPendingGeneration = generation;", markGeneration) > markGeneration);
+                        && playMethod.indexOf("inlineState.playbackPendingGeneration = generation;", markGeneration) > markGeneration);
         int firstStaleRelease = playMethod.indexOf("releaseInlinePlaybackPending(generation);");
         assertTrue("both stale branches (success and failure) must release the flag they own",
                 firstStaleRelease >= 0
@@ -94,7 +94,7 @@ public class TmdbDetailDirectPlayTransitionSourceTest {
         String ownedRelease = methodBody(source, "private void releaseInlinePlaybackPending(int generation)");
         assertFalse("the owned release must exist", ownedRelease.isEmpty());
         assertTrue("the owned release must refuse to clear a newer request's flag",
-                ownedRelease.contains("inlinePlaybackPendingGeneration != generation"));
+                ownedRelease.contains("inlineState.playbackPendingGeneration != generation"));
     }
 
     private static String methodBody(String source, String signature) {

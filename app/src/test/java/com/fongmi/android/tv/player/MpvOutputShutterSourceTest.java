@@ -48,7 +48,7 @@ public class MpvOutputShutterSourceTest {
                 "public boolean shouldKeepVideoShutterClosed()", "public boolean isExo()");
 
         assertTrue("phones never reach surface direct, so the shutter must not close there",
-                method.contains("Util.isLeanback()"));
+                method.contains("DeviceModePolicy.current().isTv()"));
         assertTrue("a software-decoded session cannot reach surface direct either",
                 method.contains("engine.isHard()"));
     }
@@ -103,7 +103,7 @@ public class MpvOutputShutterSourceTest {
 
     private static String readPlayerManager() throws IOException {
         Path root = Path.of("").toAbsolutePath();
-        Path source = root.resolve(Path.of("app", "src", "main", "java", "com", "fongmi", "android", "tv", "player", "PlayerManager.java"));
+        Path source = root.resolve(Path.of("src", "main", "java", "com", "fongmi", "android", "tv", "player", "PlayerManager.java"));
         if (!Files.exists(source)) source = root.resolve(Path.of("src", "main", "java", "com", "fongmi", "android", "tv", "player", "PlayerManager.java"));
         return Files.readString(source, StandardCharsets.UTF_8).replace("\r\n", "\n");
     }

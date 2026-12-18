@@ -41,8 +41,12 @@ android {
         applicationId "com.hjdhnx.android.easytv"
         minSdk libs.versions.minSdk.get().toInteger()
         targetSdk libs.versions.targetSdk.get().toInteger()
-        versionCode 1
-        versionName "1.0.0"
+        // 1.0.2 = TN13-5（CPython/QuickJS 完全按需启动）+ 文档/门禁治理批次。
+        // versionCode 必须严格递增：v1.0.0 用的是 1、v1.0.1 用的是 2，保持旧值会让系统把
+        // 新包视作同一版本，部分 ROM 直接拒绝覆盖安装（INSTALL_FAILED_VERSION_DOWNGRADE
+        // 的同类表现）。
+        versionCode 3
+        versionName "1.0.2"
         // PLUGIN-06/FIX: locale filtering removed. AGP 9's resourceConfigurations
         // with "zh" did not match values-zh-rCN/values-zh-rTW and stripped all
         // localized strings, leaving the UI English. See LANG-02.
@@ -53,6 +57,10 @@ android {
         buildConfigField "String", "GIT_STATE", "\"${gitState}\""
         buildConfigField "String", "MPV_NATIVE_SOURCES", "\"${mpvSourceRevisions}\""
         buildConfigField "String", "MEDIA3_VERSION", "\"${libs.versions.media3.get()}\""
+        // lite 与 full 是两个独立安装包，更新清单必须分开取：否则装了 full 的用户
+        // 会被指向 lite 包「升级」，装完 Python 站源直接消失。Updater 用这个字段
+        // 决定请求 <mode>-<abi>-full.json 还是 <mode>-<abi>.json。
+        buildConfigField "boolean", "FULL_EDITION", "${fullEdition}"
         javaCompileOptions {
             annotationProcessorOptions {
                 arguments = ["room.schemaLocation": "$projectDir/schemas".toString(), "eventBusIndex": "com.fongmi.android.tv.event.EventIndex"]
@@ -66,15 +74,13 @@ android {
         }
     }
 
-    flavorDimensions = ["mode", "abi"]
+    // 4.6-c6：mode 维度已删除。TV / 手机在运行期由 DeviceModePolicy 判定
+    // （FEATURE_LEANBACK + UI_MODE_TYPE_TELEVISION，见 ADR-0003），
+    // 两套界面实现按 XxxTv / XxxPhone 共存于 main，Manifest 已合并为单一清单，
+    // 差异资源用 -television 限定符区分。只剩 abi 维度。
+    flavorDimensions = ["abi"]
 
     productFlavors {
-        leanback {
-            dimension "mode"
-        }
-        mobile {
-            dimension "mode"
-        }
         arm64_v8a {
             dimension "abi"
             ndk { abiFilters "arm64-v8a" }
@@ -92,6 +98,25 @@ android {
 
     testOptions {
         unitTests.includeAndroidResources = true
+        unitTests.all {
+            // 6,624 个用例（其中大量 Robolectric）跑在同一个 fork 里。未设置时 Gradle 用
+            // 默认堆，实测偶发在 5,000+ 用例处让 worker 直接消失——没有 OOM 栈，只是
+            // 后续 1,500 个用例不再执行、test-gate 报 "passed < floor"。
+            // 2g 与 org.gradle.jvmargs 的 4g 分离：测试 JVM 是独立进程，
+            // 与 Gradle daemon 各占一份，不能共用同一个上限。
+            maxHeapSize = '2g'
+            // 每 500 个类重启一次 worker，把 Robolectric 的静态状态与泄漏挡在单个 fork 内。
+            // 不设 forkEvery 时所有类共用一个 JVM，某一类的资源泄漏会累积到最后崩掉。
+            forkEvery = 500
+            // Transition switch for the source-text assertion classes (plan §2.9 / §5 1.4).
+            // JUnit4 @Category is used on purpose: useJUnitPlatform{} would drop the JUnit4
+            // features the rest of the suite relies on.
+            if (project.hasProperty('excludeSourceTextTests')) {
+                useJUnit {
+                    excludeCategories 'com.fongmi.android.tv.testing.SourceTextAssertion'
+                }
+            }
+        }
     }
 
     // PLUGIN-05: heavy native cores shipped as external packages, not in the APK.
@@ -182,10 +207,11 @@ android {
 androidComponents {
     onVariants(selector().withBuildType('release')) { variant ->
         def flavors = variant.productFlavors.collectEntries { [(it.first): it.second] }
-        def mode = flavors['mode'] ?: 'mode'
+        // mode 维度已在单包化中删除（ADR-0020），这里不能再回退成字面量 'mode'——
+        // 那会让每个 release 包都叫 mode-<abi>.apk，和 flavor 时代的 mobile-/leanback- 一样误导人。
         def abi = flavors['abi'] ?: 'abi'
         variant.outputs.each { output ->
-            output.outputFileName.set("${mode}-${abi}${apkSuffix}.apk")
+            output.outputFileName.set("${abi}${apkSuffix}.apk")
         }
     }
 }
@@ -194,8 +220,16 @@ dependencies {
     implementation fileTree(dir: "libs", include: ["*.aar", "*.jar"])
     implementation project(':catvod')
     implementation project(':chaquo')
+    implementation project(':core')
+    implementation project(':device')
+    implementation project(':exception')
+    implementation project(':impl')
     implementation project(':nodejs')
     implementation project(':quickjs')
+    implementation project(':update')
+    implementation project(':gitcloud')
+    implementation project(':tts')
+    implementation project(':cache')
     // quickjs 模块用 implementation 引入 wrapper，不会向 app 传递；
     // QuickJsPluginRuntime 需要直接用 QuickJSContext/JSFunction，故此处显式声明。
     // 未改成 api：那会扩大 quickjs 模块的公开面，影响所有未来的消费者。
@@ -243,22 +277,23 @@ dependencies {
     // 并入主配置后两侧一致且无行为影响。zxing-android-embedded 原先在 leanback 与
     // mobile 各声明一次，此处去重为单条。
     //
-    // 例外：androidautosize 暂不并入。其 AAR 内置 InitProvider，会在所有变体启动时
-    // 通过 ActivityLifecycleCallbacks 对每个 Activity 全局套用密度缩放；且 init() 在
-    // 缺少 design_width_in_dp 时默认按 360dp(竖屏)/1080dp(横屏) 兜底，而该 meta-data
-    // 只配置在 leanback 清单里。并入会让手机端横屏 UI 整体缩小。待阶段 4.1（单包化）
-    // 用 tools:node="remove" 移除 provider + 运行期按设备形态手动初始化后再并入。
+    // androidautosize 已于 4.6-c2 并入 implementation：三步前置已完成——
+    //   ① main 清单 tools:node="remove" 摘掉 me.jessyan.autosize.InitProvider；
+    //   ② design_width_in_dp / design_height_in_dp 已从 leanback 清单迁到 main 清单；
+    //   ③ App.onCreate 仅在 DeviceModePolicy.current().isTv() 为真时调 AutoSize.checkAndInit()。
+    // 缺任一步都会在运行期出错而非构建期：①漏了手机会被全局缩放，②漏了 AutoSizeCompat
+    // 抛 IllegalArgumentException。验收证据见 docs/tasks/T6-4.6-c2-autosize.md。
     implementation libs.leanback
     implementation libs.biometric
     implementation libs.zxing.android.embedded
-    leanbackImplementation libs.androidautosize
+    implementation libs.androidautosize
     testImplementation libs.junit
     testImplementation libs.work.testing
     annotationProcessor libs.room.compiler
     annotationProcessor libs.eventbus.annotation.processor
     annotationProcessor libs.glide.compiler
     coreLibraryDesugaring libs.desugar
-    testLeanbackImplementation 'org.robolectric:robolectric:4.16'
+    testImplementation 'org.robolectric:robolectric:4.16'
     androidTestImplementation libs.junit
     androidTestImplementation libs.room.testing
     androidTestImplementation libs.work.testing

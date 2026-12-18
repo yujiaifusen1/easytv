@@ -4,11 +4,8 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaCodecInfo;
-import android.media.MediaCodecList;
-import android.media.MediaFormat;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
-import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -50,6 +47,7 @@ import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.PreloadSetting;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.core.AppContext;
 import com.google.android.flexbox.FlexboxLayout;
 
 import java.text.DecimalFormat;
@@ -79,7 +77,6 @@ public class PlayerOsdController {
     private static volatile String cachedDeviceText;
     private static volatile String cachedSystemText;
     private static volatile String cachedWebViewText;
-    private static volatile String cachedHevcDecoderText;
     /**
      * The verdict threshold for "掉帧较多". It used to be a bare raw count of 60, but media3
      * settles its dropped-frame accumulator whenever the renderer stops, so the count also
@@ -426,8 +423,8 @@ public class PlayerOsdController {
     }
 
     private void updateDiagnosticsWidth() {
-        int rootWidth = root.getWidth() > 0 ? root.getWidth() : App.get().getResources().getDisplayMetrics().widthPixels;
-        int rootHeight = root.getHeight() > 0 ? root.getHeight() : App.get().getResources().getDisplayMetrics().heightPixels;
+        int rootWidth = root.getWidth() > 0 ? root.getWidth() : AppContext.current().context().getResources().getDisplayMetrics().widthPixels;
+        int rootHeight = root.getHeight() > 0 ? root.getHeight() : AppContext.current().context().getResources().getDisplayMetrics().heightPixels;
         if (rootWidth <= 0) return;
         boolean land = rootWidth >= rootHeight;
         int width = Math.round(rootWidth * (land ? 0.98f : 0.98f));
@@ -456,8 +453,8 @@ public class PlayerOsdController {
     }
 
     private boolean isLandscape() {
-        int rootWidth = root.getWidth() > 0 ? root.getWidth() : App.get().getResources().getDisplayMetrics().widthPixels;
-        int rootHeight = root.getHeight() > 0 ? root.getHeight() : App.get().getResources().getDisplayMetrics().heightPixels;
+        int rootWidth = root.getWidth() > 0 ? root.getWidth() : AppContext.current().context().getResources().getDisplayMetrics().widthPixels;
+        int rootHeight = root.getHeight() > 0 ? root.getHeight() : AppContext.current().context().getResources().getDisplayMetrics().heightPixels;
         return rootWidth >= rootHeight;
     }
 
@@ -735,7 +732,7 @@ public class PlayerOsdController {
             text.setText(badge.text());
             text.setTextColor(0xFFFFFFFF);
             text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
-            text.setShadowLayer(2f, 1.2f, 1.2f, App.get().getResources().getColor(R.color.webhtv_color_player_scrim));
+            text.setShadowLayer(2f, 1.2f, 1.2f, AppContext.current().context().getResources().getColor(R.color.webhtv_color_player_scrim));
             view.addView(text);
         }
         return view;
@@ -1569,13 +1566,6 @@ public class PlayerOsdController {
         return bitrateFormat.format(mbps) + "Mbps";
     }
 
-    private String formatBytes(long bytes) {
-        if (bytes <= 0) return "";
-        float kb = bytes / 1024f;
-        if (kb < 1024) return Math.round(kb) + "KB";
-        return bitrateFormat.format(kb / 1024f) + "MB";
-    }
-
     private String formatDuration(long ms) {
         if (ms <= 0) return "";
         if (ms >= 60_000) return Util.timeMs(ms);
@@ -1628,7 +1618,7 @@ public class PlayerOsdController {
 
     private String getDisplayText() {
         Display display = root.getDisplay();
-        DisplayMetrics metrics = App.get().getResources().getDisplayMetrics();
+        DisplayMetrics metrics = AppContext.current().context().getResources().getDisplayMetrics();
         String appSize = metrics.widthPixels > 0 && metrics.heightPixels > 0 ? "app " + metrics.widthPixels + "x" + metrics.heightPixels : "";
         String refresh = getDisplayRefreshText();
         if (display == null) return join(" / ", appSize, TextUtils.isEmpty(refresh) ? "" : refresh);
@@ -1662,7 +1652,7 @@ public class PlayerOsdController {
 
     private String getActiveNetworkText() {
         try {
-            ConnectivityManager manager = (ConnectivityManager) App.get().getSystemService(Context.CONNECTIVITY_SERVICE);
+            ConnectivityManager manager = (ConnectivityManager) AppContext.current().context().getSystemService(Context.CONNECTIVITY_SERVICE);
             if (manager == null) return "";
             NetworkCapabilities caps = manager.getNetworkCapabilities(manager.getActiveNetwork());
             if (caps == null) return "network unavailable";
@@ -1690,83 +1680,11 @@ public class PlayerOsdController {
         return "app proxy 开" + (TextUtils.isEmpty(url) ? "" : " " + shortText(url, 36));
     }
 
-    private String getHevcDecoderText() {
-        String value = cachedHevcDecoderText;
-        if (value != null) return value;
-        try {
-            HevcDecoderSummary best = null;
-            int count = 0;
-            for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
-                if (info.isEncoder() || !isHardwareCodec(info)) continue;
-                HevcDecoderSummary summary = summarizeHevcDecoder(info);
-                if (summary == null) continue;
-                count++;
-                if (best == null || summary.score() > best.score()) best = summary;
-            }
-            if (best == null) return cachedHevcDecoderText = "未发现硬件 HEVC decoder";
-            return cachedHevcDecoderText = best.text() + (count > 1 ? " / decoders " + count : "");
-        } catch (Throwable e) {
-            return cachedHevcDecoderText = "query failed: " + e.getClass().getSimpleName();
-        }
-    }
-
-    private HevcDecoderSummary summarizeHevcDecoder(MediaCodecInfo info) {
-        try {
-            MediaCodecInfo.VideoCapabilities caps = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).getVideoCapabilities();
-            boolean uhd60 = supports(caps, 3840, 2160, 60);
-            boolean uhd30 = supports(caps, 3840, 2160, 30);
-            boolean qhd60 = supports(caps, 2560, 1440, 60);
-            boolean fhd60 = supports(caps, 1920, 1080, 60);
-            int score = (uhd60 ? 8 : 0) + (uhd30 ? 4 : 0) + (qhd60 ? 2 : 0) + (fhd60 ? 1 : 0);
-            String bitrate = "";
-            try {
-                android.util.Range<Integer> range = caps.getBitrateRange();
-                if (range != null && range.getUpper() > 0) bitrate = "bitrate<=" + formatBitrate(range.getUpper());
-            } catch (Throwable ignored) {
-            }
-            String text = join(" / ",
-                    "decoder " + info.getName(),
-                    "4K60=" + yesNo(uhd60),
-                    "4K30=" + yesNo(uhd30),
-                    "1440p60=" + yesNo(qhd60),
-                    "1080p60=" + yesNo(fhd60),
-                    TextUtils.isEmpty(bitrate) ? "" : bitrate.replace("bitrate<=", "码率上限 "));
-            return new HevcDecoderSummary(score, text);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     private boolean supports(MediaCodecInfo.VideoCapabilities caps, int width, int height, double fps) {
         try {
             return caps.areSizeAndRateSupported(width, height, fps) || caps.areSizeAndRateSupported(height, width, fps);
         } catch (Throwable e) {
             return false;
-        }
-    }
-
-    private boolean isHardwareCodec(MediaCodecInfo info) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return info.isHardwareAccelerated();
-        String name = info.getName().toLowerCase(Locale.US);
-        return !name.contains("google") && !name.contains("android") && !name.contains("ffmpeg") && !name.contains("software") && !name.startsWith("c2.android");
-    }
-
-    private String yesNo(boolean value) {
-        return value ? "是" : "否";
-    }
-
-    private String summarizeSource(String url) {
-        if (TextUtils.isEmpty(url)) return "";
-        try {
-            Uri uri = Uri.parse(url);
-            String scheme = uri.getScheme();
-            String host = uri.getHost();
-            String path = uri.getPath();
-            String type = sourceType(scheme, path, url);
-            String ext = extension(path);
-            return join(" ", type, TextUtils.isEmpty(host) ? emptyDash(scheme) : scheme + "://" + host, ext);
-        } catch (Throwable ignored) {
-            return shortText(url, 80);
         }
     }
 
@@ -1836,7 +1754,7 @@ public class PlayerOsdController {
     }
 
     private int dp(int value) {
-        return Math.round(value * App.get().getResources().getDisplayMetrics().density);
+        return Math.round(value * AppContext.current().context().getResources().getDisplayMetrics().density);
     }
 
     private String shortText(String value, int max) {

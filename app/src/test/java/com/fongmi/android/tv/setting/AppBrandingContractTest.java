@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class AppBrandingContractTest {
 
@@ -35,8 +36,8 @@ public class AppBrandingContractTest {
 
     @Test
     public void bothPersonalSettingsExposeAppBrandingEntry() throws Exception {
-        String mobile = read("app/src/mobile/res/layout/fragment_setting_personal.xml");
-        String leanback = read("app/src/leanback/res/layout/activity_setting_personal.xml");
+        String mobile = read("app/src/main/res/layout/fragment_setting_personal.xml");
+        String leanback = read("app/src/main/res/layout/activity_setting_personal.xml");
 
         assertTrue(mobile.contains("@+id/appBranding"));
         assertTrue(mobile.contains("@+id/appBrandingText"));
@@ -47,7 +48,7 @@ public class AppBrandingContractTest {
     @Test
     public void homeLogoAlwaysUsesSelectedBranding() throws Exception {
         String appBranding = read("app/src/main/java/com/fongmi/android/tv/setting/AppBranding.java");
-        String home = read("app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java");
+        String home = read("app/src/main/java/com/fongmi/android/tv/ui/activity/HomeActivityTv.java");
 
         assertTrue(appBranding.contains("public static void applyLogo(@NonNull ImageView view)"));
         assertTrue(appBranding.contains("view.setImageDrawable(logoDrawable(view.getContext()));"));
@@ -63,7 +64,7 @@ public class AppBrandingContractTest {
         assertTrue(home.contains("AppBranding.applyLogo(mBinding.logo);"));
         assertFalse(home.contains("ImgUtil.logo(mBinding.logo);"));
 
-        String mobile = read("app/src/mobile/java/com/fongmi/android/tv/ui/fragment/VodFragment.java");
+        String mobile = read("app/src/main/java/com/fongmi/android/tv/ui/fragment/VodFragment.java");
         assertTrue(mobile.contains("AppBranding.applyLogo(mBinding.logo);"));
         assertFalse(mobile.contains("ImgUtil.logo(mBinding.logo);"));
     }
@@ -79,8 +80,8 @@ public class AppBrandingContractTest {
 
     @Test
     public void homeLogoIsBrandedBeforeFirstFrame() throws Exception {
-        String layout = read("app/src/leanback/res/layout/activity_home.xml");
-        String home = read("app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java");
+        String layout = read("app/src/main/res/layout/activity_home_tv.xml");
+        String home = read("app/src/main/java/com/fongmi/android/tv/ui/activity/HomeActivityTv.java");
 
         assertFalse(layout.contains("android:src=\"@drawable/ic_logo\""));
 
@@ -153,23 +154,21 @@ public class AppBrandingContractTest {
 
     @Test
     public void mobileManifestRegistersSharedBrandingActivity() throws Exception {
-        String mobile = read("app/src/mobile/AndroidManifest.xml");
+        // c5 后只有一份清单。
+        String manifest = read("app/src/main/AndroidManifest.xml");
 
-        assertTrue(mobile.contains("android:name=\".ui.activity.AppBrandingActivity\""));
+        assertTrue(manifest.contains("android:name=\".ui.activity.AppBrandingActivity\""));
     }
 
     @Test
     public void bothProductManifestsExposeOnlyAliasLauncherEntries() throws Exception {
-        String mobile = read("app/src/mobile/AndroidManifest.xml");
-        String leanback = read("app/src/leanback/AndroidManifest.xml");
+        // c5/c6 合并后只有一份清单；两个变体共用它，所以只校验一次。
+        String manifest = read("app/src/main/AndroidManifest.xml");
 
-        assertLauncherAliases(mobile, false);
-        assertLauncherAliases(leanback, true);
-
-        assertEquals(2, countOccurrences(mobile, "android:label=\"@string/app_name\""));
-        assertEquals(2, countOccurrences(leanback, "android:label=\"@string/app_name\""));
-        assertEquals(0, countOccurrences(mobile, "@string/app_name_history"));
-        assertEquals(0, countOccurrences(leanback, "@string/app_name_history"));
+        assertLauncherAliases(manifest, true);
+        // 合并后 = application + HomeActivityCurrent + HomeActivityHistory 三处。
+        assertEquals(3, countOccurrences(manifest, "android:label=\"@string/app_name\""));
+        assertEquals(0, countOccurrences(manifest, "@string/app_name_history"));
     }
 
     private static void assertLauncherAliases(String manifest, boolean leanback) {
@@ -183,7 +182,8 @@ public class AppBrandingContractTest {
 
     @Test
     public void tvBannerIsProvidedPerDensityAtFullResolution() throws Exception {
-        String manifest = read("app/src/leanback/AndroidManifest.xml");
+        // c5 把两侧清单合并成单份，TV 横幅现在写在 main 清单里。
+        String manifest = read("app/src/main/AndroidManifest.xml");
         // 两个启动器入口（application 与 current alias）都必须带横幅，
         // 只给 application 会让 TV 桌面的 alias 磁贴缺图。
         assertEquals(2, countOccurrences(manifest, "android:banner=\"@mipmap/ic_banner\""));
@@ -206,8 +206,8 @@ public class AppBrandingContractTest {
 
     @Test
     public void tvBannerUsesBitmapDensitiesNotAdaptiveIcon() {
-        Path leanback = Path.of("app/src/leanback/res");
-        if (!Files.exists(leanback)) leanback = Path.of("src/leanback/res");
+        Path leanback = Path.of("src/main/res/");
+        if (!Files.exists(leanback)) leanback = Path.of("src/main/res/");
 
         // 关键防回归：mipmap-anydpi-v26/ic_banner.xml 是一个【包含 v26 的资源
         // 配置】，它会捕获所有 API>=26 的设备而不看屏幕密度，把 manifest 对
@@ -222,10 +222,10 @@ public class AppBrandingContractTest {
     }
 
     private static Path banner(String density) {
-        Path path = Path.of("app/src/leanback/res")
+        Path path = Path.of("src/main/res/")
                 .resolve("mipmap-" + density).resolve("ic_banner.png");
         if (!Files.exists(path)) {
-            path = Path.of("src/leanback/res")
+            path = Path.of("src/main/res/")
                     .resolve("mipmap-" + density).resolve("ic_banner.png");
         }
         return path;
@@ -245,9 +245,11 @@ public class AppBrandingContractTest {
                 | ((bytes[offset + 2] & 0xFF) << 8) | (bytes[offset + 3] & 0xFF);
     }
 
+
     private static String read(String relative) throws Exception {
         Path path = Path.of(relative);
         if (!Files.exists(path) && relative.startsWith("app/")) path = Path.of(relative.substring(4));
+        if (!Files.exists(path)) path = SourcePaths.resolve(relative);
         return Files.readString(path, StandardCharsets.UTF_8);
     }
 

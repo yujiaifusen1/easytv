@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class SiteHealthReportSourceTest {
 
@@ -174,8 +175,8 @@ public class SiteHealthReportSourceTest {
 
     @Test
     public void playbackHealthCountsSuccessOnlyAfterFirstFrame() throws Exception {
-        String leanback = read(sourcePath("leanback", "java").resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java")));
-        String mobile = read(sourcePath("mobile", "java").resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java")));
+        String leanback = readSideJava("leanback", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java");
+        String mobile = readSideJava("mobile", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java");
 
         for (String source : new String[] {leanback, mobile}) {
             String firstFrame = methodBody(source, "protected void onFirstFrameRendered()");
@@ -187,8 +188,8 @@ public class SiteHealthReportSourceTest {
 
     @Test
     public void playbackHealthRecordsTerminalErrorsAndReloadFailures() throws Exception {
-        String leanback = read(sourcePath("leanback", "java").resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java")));
-        String mobile = read(sourcePath("mobile", "java").resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java")));
+        String leanback = readSideJava("leanback", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java");
+        String mobile = readSideJava("mobile", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java");
 
         for (String source : new String[] {leanback, mobile}) {
             String error = methodBody(source, "protected void onError(String msg)");
@@ -213,8 +214,8 @@ public class SiteHealthReportSourceTest {
     public void playbackAttemptsUseIndependentCounterForAdBlockRatio() throws Exception {
         String store = read(mainJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "setting", "SiteHealthStore.java")));
         String dialog = read(mainJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "dialog", "SiteHealthReportDialog.java")));
-        String leanback = read(sourcePath("leanback", "java").resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java")));
-        String mobile = read(sourcePath("mobile", "java").resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java")));
+        String leanback = readSideJava("leanback", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java");
+        String mobile = readSideJava("mobile", "com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java");
 
         assertTrue(store.contains("public static void recordPlayAttempt(String key)"));
         assertTrue(store.contains("public final int playAttempts"));
@@ -234,11 +235,11 @@ public class SiteHealthReportSourceTest {
         String error = methodBody(source, "protected void onError(String msg)");
         String recorder = methodBody(source, "private void recordInlinePlayHealth(boolean success, String error)");
 
-        assertTrue(start.contains("SiteHealthStore.recordPlayAttempt(inlinePlayHealthKey)"));
+        assertTrue(start.contains("SiteHealthStore.recordPlayAttempt(inlineState.playHealthKey)"));
         assertEquals(1, count(start, "recordPlayAttempt("));
         assertTrue(firstFrame.contains("recordInlinePlayHealth(true, \"\")"));
         assertTrue(error.contains("recordInlinePlayHealth(false, msg)"));
-        assertTrue(recorder.contains("if (inlinePlayHealthRecorded) return"));
+        assertTrue(recorder.contains("if (inlineState.playHealthRecorded) return"));
         assertTrue(recorder.contains("SiteHealthStore.recordPlay("));
     }
 
@@ -263,8 +264,18 @@ public class SiteHealthReportSourceTest {
         throw new AssertionError(signature + " is not closed");
     }
 
+    /** 读文件；路径不存在时交给 SourcePaths 补 Tv/Phone 后缀（见 sourcePath 的注释）。 */
     private static String read(Path path) throws Exception {
+        if (!Files.exists(path)) path = SourcePaths.resolve(path.toString());
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+    }
+
+
+    /** 按侧读 Java 源码；c6 后同名类是转发壳，实现带 Tv/Phone 后缀。 */
+    private static String readSideJava(String flavor, String... parts) throws Exception {
+        return new String(Files.readAllBytes(
+                SourcePaths.resolveForSide("src/main/java/" + String.join("/", parts), flavor)),
+                StandardCharsets.UTF_8);
     }
 
     private static Path mainJavaPath() {
@@ -275,9 +286,13 @@ public class SiteHealthReportSourceTest {
         return sourcePath("main", "res");
     }
 
+    /**
+     * 源集根。c6 之后只有 {@code main} 存在；{@code mobile}/{@code leanback} 的调用点
+     * 统一落到 main，再靠 {@link #read(Path)} 里的 SourcePaths 回退补上 Tv/Phone 后缀。
+     */
     private static Path sourcePath(String sourceSet, String kind) {
-        Path moduleRelative = Path.of("src", sourceSet, kind);
+        Path moduleRelative = Path.of("src", "main", kind);
         if (Files.exists(moduleRelative)) return moduleRelative;
-        return Path.of("app", "src", sourceSet, kind);
+        return Path.of("src", "main", kind);
     }
 }

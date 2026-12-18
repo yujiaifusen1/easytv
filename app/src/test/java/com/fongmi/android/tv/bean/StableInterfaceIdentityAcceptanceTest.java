@@ -14,8 +14,8 @@ public class StableInterfaceIdentityAcceptanceTest {
     @Test
     public void addressChangesKeepTheExistingConfigIdentity() throws Exception {
         String model = read("app/src/main/java/com/fongmi/android/tv/bean/Config.java");
-        String mobile = read("app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ConfigDialog.java");
-        String leanback = read("app/src/leanback/java/com/fongmi/android/tv/ui/dialog/ConfigDialog.java");
+        String mobile = read("app/src/main/java/com/fongmi/android/tv/ui/dialog/phone/ConfigDialog.java");
+        String leanback = read("app/src/main/java/com/fongmi/android/tv/ui/dialog/tv/ConfigDialog.java");
 
         assertTrue(model.contains("public Config replaceUrl(String oldUrl, String newUrl)"));
         assertTrue(model.contains("ensureInterfaceKey();"));
@@ -41,7 +41,7 @@ public class StableInterfaceIdentityAcceptanceTest {
     public void migrationAndBackupRestorePreserveStableMapping() throws Exception {
         String migration = read("app/src/main/java/com/fongmi/android/tv/db/Migrations.java");
         String backup = read("app/src/main/java/com/fongmi/android/tv/bean/Backup.java");
-        String identity = read("app/src/main/java/com/fongmi/android/tv/playback/PlaybackConfigIdentity.java");
+        String identity = read("app/src/main/java/com/fongmi/android/tv/bean/PlaybackConfigIdentity.java");
 
         assertTrue(migration.contains("MIGRATION_45_46"));
         assertTrue(migration.contains("CREATE UNIQUE INDEX IF NOT EXISTS `index_Config_interfaceKey_type`"));

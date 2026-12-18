@@ -1,6 +1,5 @@
 package com.fongmi.android.tv.setting;
 
-import android.content.SharedPreferences;
 
 import com.fongmi.android.tv.player.PlaybackProfileAbAcceptancePolicy;
 import com.fongmi.android.tv.player.PlaybackProfileAbIdentity;
@@ -45,38 +44,6 @@ public final class PlaybackProfileAbSetting {
         return getEnrollmentResolution().active();
     }
 
-    public static boolean putEnrolled(boolean enabled) {
-        PlaybackProfileAbPolicy.EnrollmentResolution current =
-                getEnrollmentResolution();
-        if (current.status()
-                == PlaybackProfileAbPolicy.EnrollmentStatus.FUTURE_SCHEMA) {
-            return false;
-        }
-        try {
-            SharedPreferences.Editor editor = Prefers.getPrefers().edit();
-            if (!enabled) {
-                editor.remove(KEY_SCHEMA);
-                editor.remove(KEY_DEVICE);
-                editor.remove(KEY_ENABLED);
-            } else {
-                String deviceDigest =
-                        PlaybackProfileAbIdentity.currentDeviceDigest();
-                if (!PlaybackProfileAbIdentity.validDigest(deviceDigest)) {
-                    return false;
-                }
-                editor.putInt(
-                        KEY_SCHEMA,
-                        PlaybackProfileAbPolicy.CURRENT_SCHEMA_VERSION);
-                editor.putString(KEY_DEVICE, deviceDigest);
-                editor.putBoolean(KEY_ENABLED, true);
-            }
-            editor.apply();
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
     public static PlaybackProfileAbStore store() {
         return Holder.STORE;
     }
@@ -87,10 +54,6 @@ public final class PlaybackProfileAbSetting {
                 store().snapshotForDevice(
                         nowEpochMs,
                         PlaybackProfileAbIdentity.currentDeviceDigest()));
-    }
-
-    public static void clearReport() {
-        store().clear();
     }
 
     private static final class Holder {

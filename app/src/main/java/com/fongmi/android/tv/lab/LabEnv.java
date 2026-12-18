@@ -7,7 +7,7 @@ import android.text.TextUtils;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.BuildConfig;
-import com.fongmi.android.tv.utils.Notify;
+import com.fongmi.android.tv.core.AppContext;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
@@ -315,11 +315,12 @@ public final class LabEnv {
      * 实验室运行时必须与 APK 内实际打包的 native 资产一致。
      *
      * <p>不能只看 {@link Build#SUPPORTED_ABIS}：设备可能同时支持 arm64 和 armv7，
-     * 但当前 APK 只携带其中一个 flavor 的 7zz/proot。优先使用 APK flavor，只有
-     * flavor 未提供时才回退到设备 ABI 列表；未知架构返回空串，不能默认伪装成 arm64。
+     * 但当前 APK 只携带其中一个 ABI（{@code BuildConfig.FLAVOR}，即 {@code arm64_v8a} /
+     * {@code armeabi_v7a}）的 7zz/proot。优先使用 APK 的 ABI，只有它未提供时才回退到
+     * 设备 ABI 列表；未知架构返回空串，不能默认伪装成 arm64。
      */
     public static String arch() {
-        return resolveArch(BuildConfig.FLAVOR_abi, Build.SUPPORTED_ABIS);
+        return resolveArch(BuildConfig.FLAVOR, Build.SUPPORTED_ABIS);
     }
 
     static String resolveArch(String packagedAbi, String[] supportedAbis) {
@@ -1000,7 +1001,7 @@ public final class LabEnv {
     private static boolean extract7zNative(File archive, File root, long total, ExtractProgress cb) throws IOException {
         try {
             if (Build.VERSION.SDK_INT < 24) return false;
-            File sevenZz = ensure7z(App.get());
+            File sevenZz = ensure7z(AppContext.current().context());
             if (sevenZz == null || !sevenZz.exists() || !sevenZz.canExecute()) return false;
             if (!root.exists()) root.mkdirs();
             ProcessBuilder pb = new ProcessBuilder(
@@ -1357,10 +1358,6 @@ public final class LabEnv {
         } catch (Throwable ignored) {
         }
         return false;
-    }
-
-    public static void toastError(String message) {
-        Notify.show("实验室: " + message);
     }
 
     public interface ProgressCallback {

@@ -17,20 +17,19 @@ import androidx.media3.mpvplayer.MpvPlayer;
 import androidx.media3.mpvplayer.MpvPlayerConfig;
 import androidx.annotation.Nullable;
 
-import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.bean.Track;
 import com.fongmi.android.tv.player.AudioPlaybackDiagnostics;
-import com.fongmi.android.tv.player.PlayerHelper;
+import com.fongmi.android.tv.playstate.PlayerHelper;
 import com.fongmi.android.tv.player.PlaybackRoute;
 import com.fongmi.android.tv.player.PlaybackResourceClassifier;
-import com.fongmi.android.tv.player.PlaybackTrace;
+import com.fongmi.android.tv.trace.PlaybackTrace;
 import com.fongmi.android.tv.player.codec.CodecCapabilityInspector;
 import com.fongmi.android.tv.player.exo.ExoUtil;
 import com.fongmi.android.tv.player.exo.TrackUtil;
-import com.fongmi.android.tv.player.lut.MpvLutShader;
-import com.fongmi.android.tv.player.lut.LutSetting;
-import com.fongmi.android.tv.player.mpv.MpvConfigStore;
+import com.fongmi.android.tv.medialut.MpvLutShader;
+import com.fongmi.android.tv.medialut.LutSetting;
+import com.fongmi.android.tv.core.mpvconf.MpvConfigStore;
 import com.fongmi.android.tv.player.mpv.MpvAutoControlPolicy;
 import com.fongmi.android.tv.player.mpv.MpvAutoOutputPolicy;
 import com.fongmi.android.tv.player.mpv.MpvVulkanBackendPolicy;
@@ -39,7 +38,8 @@ import com.fongmi.android.tv.setting.MpvPerformanceSetting;
 import com.fongmi.android.tv.setting.PlaybackPerformanceCatalog;
 import com.fongmi.android.tv.setting.PlaybackPerformanceSetting;
 import com.fongmi.android.tv.utils.ResUtil;
-import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.crawler.SpiderDebug;
 
 import java.util.ArrayList;
@@ -558,11 +558,11 @@ public class MpvPlayerEngine implements PlayerEngine {
                 preferredMode == PlaybackPerformanceSetting.DV7_HANDLING_FEL
                         ? MpvAutoOutputPolicy.DolbyVisionSupport.UNKNOWN
                         : CodecCapabilityInspector.dolbyVisionProfileSupport(
-                        App.get(), 7, 6, null, null, 0, 0);
+                        AppContext.current().context(), 7, 6, null, null, 0, 0);
         MpvAutoOutputPolicy.DolbyVisionSupport profile81 =
                 preferredMode == PlaybackPerformanceSetting.DV7_HANDLING_P81
                         ? CodecCapabilityInspector.dolbyVisionProfileSupport(
-                        App.get(), 8, 6, null, null, 0, 0)
+                        AppContext.current().context(), 8, 6, null, null, 0, 0)
                         : MpvAutoOutputPolicy.DolbyVisionSupport.UNKNOWN;
         dv7HandlingOption = selectDv7Handling(nativeDv7, profile81, preferredMode);
         dv7P81FallbackTried = false;
@@ -967,7 +967,7 @@ public class MpvPlayerEngine implements PlayerEngine {
     }
 
     private MpvPlayer buildPlayer(Player.Listener listener) {
-        MpvPlayer player = new MpvPlayer(App.get(), buildConfig());
+        MpvPlayer player = new MpvPlayer(AppContext.current().context(), buildConfig());
         player.setInitialOsdSurfaceRequested(initialSubtitleSurfaceRequested);
         player.setInitialTrackSelectionGateRequested(
                 initialSubtitleSurfaceRequested);
@@ -988,17 +988,17 @@ public class MpvPlayerEngine implements PlayerEngine {
         boolean zeroCopyBlocked = MpvPerformanceSetting.isZeroCopyBlocked();
         boolean autoDirectEligible = !zeroCopyBlocked && MpvAutoOutputPolicy.canStartSurfaceDirect(
                 decode == HARD,
-                Util.isLeanback(),
+                DeviceModePolicy.current().isTv(),
                 MpvPerformanceSetting.isInterpolation() || lutAllowed && LutSetting.isEnabled(),
                 MpvConfigStore.hasGpuVideoProcessing());
         surfaceDirect = (surfaceDirectOverride == null
-                ? MpvPerformanceSetting.shouldUseSurfaceDirect(autoDirectEligible, Util.isLeanback(), decode == HARD)
+                ? MpvPerformanceSetting.shouldUseSurfaceDirect(autoDirectEligible, DeviceModePolicy.current().isTv(), decode == HARD)
                 : surfaceDirectOverride && decode == HARD && !zeroCopyBlocked);
         boolean requestVulkan = vulkanRenderOverride != null
                 ? vulkanRenderOverride
                 : PlayerSetting.getMpvRender() == PlayerSetting.MPV_RENDER_VULKAN;
-        boolean nativeVulkan = MPVLib.isBundledVulkanEnabled(App.get());
-        boolean deviceVulkan = MPVLib.isDeviceVulkan13Capable(App.get());
+        boolean nativeVulkan = MPVLib.isBundledVulkanEnabled(AppContext.current().context());
+        boolean deviceVulkan = MPVLib.isDeviceVulkan13Capable(AppContext.current().context());
         boolean useVulkan = !surfaceDirect && requestVulkan && nativeVulkan && deviceVulkan;
         boolean felVulkan = nativeVulkan && deviceVulkan && (requestVulkan
                 || vulkanRenderOverride == null && decode == HARD
@@ -1022,7 +1022,7 @@ public class MpvPlayerEngine implements PlayerEngine {
         String hwdec = surfaceDirect ? "mediacodec" : resolveGpuHwdec(zeroCopyBlocked);
         configuredHwdec = hwdec;
         SpiderDebug.log("player-engine", "mpv output mode=%s direct=%s zeroCopyBlocked=%s hwdec=%s render requested=%s nativeVulkan=%s deviceVulkan=%s decode=%s actual=%s/%s fel=%s", MpvPerformanceSetting.getOutputModeText(), surfaceDirect, zeroCopyBlocked, hwdec, requestVulkan ? "vulkan" : "opengl", nativeVulkan, deviceVulkan, decode == HARD ? "hard" : "soft", surfaceDirect ? "surface" : useVulkan ? "vulkan" : "opengl", surfaceDirect ? "mediacodec_embed" : useGpuNext ? "gpu-next" : "gpu", dv7FelOutput);
-        MpvPlayerConfig.Builder builder = MpvPlayerConfig.builder(App.get())
+        MpvPlayerConfig.Builder builder = MpvPlayerConfig.builder(AppContext.current().context())
                 .configDir(MpvConfigStore.configDir())
                 .hwdec(hwdec)
                 .option(HWDEC_SOFTWARE_FALLBACK_OPTION,
@@ -1113,8 +1113,8 @@ public class MpvPlayerEngine implements PlayerEngine {
 
     private String resolveAudioSpdifCodecs() {
         boolean enabled = PlayerSetting.isAudioPassThrough(PlayerSetting.MPV);
-        String codecs = enabled ? MpvAudioCapabilities.getAudioSpdifCodecs(App.get())
-                : String.join(",", MpvAudioCapabilities.getAudioCompressedCodecs(App.get()));
+        String codecs = enabled ? MpvAudioCapabilities.getAudioSpdifCodecs(AppContext.current().context())
+                : String.join(",", MpvAudioCapabilities.getAudioCompressedCodecs(AppContext.current().context()));
         SpiderDebug.log("mpv-audio", "configured passthrough=%s codecs=%s",
                 enabled, codecs.isEmpty() ? "pcm" : codecs);
         return codecs;
@@ -1144,10 +1144,6 @@ public class MpvPlayerEngine implements PlayerEngine {
             case 3 -> forward;
             default -> 0;
         };
-    }
-
-    private int getDemuxerReadAheadSeconds() {
-        return Math.min(120, Math.max(15, PlayerSetting.getBuffer(PlayerSetting.MPV) * 4));
     }
 
     private int getCacheTargetSeconds() {

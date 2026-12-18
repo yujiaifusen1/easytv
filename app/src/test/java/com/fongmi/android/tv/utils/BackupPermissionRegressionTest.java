@@ -8,6 +8,7 @@ import java.nio.file.Path;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class BackupPermissionRegressionTest {
 
@@ -98,16 +99,13 @@ public class BackupPermissionRegressionTest {
         return source.substring(from);
     }
 
+    /** 读文件；路径不存在时交给 SourcePaths 补 Tv/Phone 后缀（见 sourcePath 的注释）。 */
     private static String read(Path path) throws Exception {
+        if (!Files.exists(path)) path = SourcePaths.resolve(path.toString());
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
     }
 
     private static Path source(String... parts) {
-        Path path = Path.of("src");
-        for (String part : parts) path = path.resolve(part);
-        if (Files.exists(path)) return path;
-        path = Path.of("app", "src");
-        for (String part : parts) path = path.resolve(part);
-        return path;
+        return SourcePaths.resolve(String.join("/", parts));
     }
 }

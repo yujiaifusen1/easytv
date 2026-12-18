@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class PlaybackSelectionLocatorSourceTest {
 
@@ -222,8 +223,19 @@ public class PlaybackSelectionLocatorSourceTest {
         fixture.invoke(null, history, vod, mark, resume, name, url);
     }
 
+
+    /**
+     * 按侧读 VideoActivity 的实现源码。
+     *
+     * <p>不能用 read("app/src/" + mode + ...)：c6 之后同目录下 {@code VideoActivity.java}
+     * 是只做 isTv() 分派的转发壳，该路径真实存在，候选链第一次就命中它，于是断言
+     * 全都在问「壳里有没有 seamless / applyIntentPlaybackSelection」——壳里没有。
+     * 侧别是这里已知的，直接走 resolveForSide 拿到 _Tv / _Phone 那份。
+     */
     private static String readVideo(String mode) throws Exception {
-        return read("app/src/" + mode + "/java/com/fongmi/android/tv/ui/activity/VideoActivity.java");
+        return new String(Files.readAllBytes(SourcePaths.resolveForSide(
+                "src/main/java/com/fongmi/android/tv/ui/activity/VideoActivity.java", mode)),
+                StandardCharsets.UTF_8);
     }
 
     private static String methodBody(String source, String signature) {
@@ -242,6 +254,7 @@ public class PlaybackSelectionLocatorSourceTest {
     private static String read(String relative) throws Exception {
         Path path = Path.of(relative);
         if (!Files.exists(path) && relative.startsWith("app/")) path = Path.of(relative.substring(4));
+        if (!Files.exists(path)) path = SourcePaths.resolve(relative);
         return Files.readString(path, StandardCharsets.UTF_8);
     }
 }

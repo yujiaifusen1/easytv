@@ -8,6 +8,7 @@ import java.nio.file.Path;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class PlaybackPerformanceSettingSourceTest {
 
@@ -219,7 +220,9 @@ public class PlaybackPerformanceSettingSourceTest {
         return source.substring(from, to);
     }
 
+    /** 读文件；路径不存在时交给 SourcePaths 补 Tv/Phone 后缀（见 sourcePath 的注释）。 */
     private static String read(Path path) throws Exception {
+        if (!Files.exists(path)) path = SourcePaths.resolve(path.toString());
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
     }
 
@@ -227,7 +230,7 @@ public class PlaybackPerformanceSettingSourceTest {
         Path path = Path.of("src", parts[0], parts[1]);
         for (int i = 2; i < parts.length; i++) path = path.resolve(parts[i]);
         if (Files.exists(path)) return path;
-        path = Path.of("app", "src", parts[0], parts[1]);
+        path = Path.of("src", parts[0], parts[1]);
         for (int i = 2; i < parts.length; i++) path = path.resolve(parts[i]);
         return path;
     }

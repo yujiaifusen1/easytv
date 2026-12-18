@@ -1,12 +1,11 @@
 package com.fongmi.android.tv.ui.adapter;
+import com.fongmi.android.tv.bean.Diffable;
 
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.AsyncListDiffer;
 import androidx.recyclerview.widget.RecyclerView;
-
-import com.fongmi.android.tv.impl.Diffable;
 
 import java.util.ArrayList;
 import java.util.List;

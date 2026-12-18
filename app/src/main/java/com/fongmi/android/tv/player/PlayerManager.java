@@ -53,7 +53,7 @@ import com.fongmi.android.tv.player.engine.SystemPlayerEngine;
 import com.fongmi.android.tv.player.audio.PlaybackMediaClock;
 import com.fongmi.android.tv.player.audio.PlaybackMediaSessionController;
 import com.fongmi.android.tv.player.audio.PlaybackMediaSignalHub;
-import com.fongmi.android.tv.player.cache.PlaybackDiskBufferStore;
+import com.fongmi.android.tv.diskbuf.PlaybackDiskBufferStore;
 import com.fongmi.android.tv.player.exo.TrackUtil;
 import com.fongmi.android.tv.player.exo.ExoDecoderResourceRecoveryLimiter;
 import com.fongmi.android.tv.player.exo.ExoNetworkGuardBufferPolicy;
@@ -74,21 +74,21 @@ import com.fongmi.android.tv.player.ijk.IjkRealtimeRecoveryPolicy;
 import com.fongmi.android.tv.player.ijk.IjkRuntimeProfileController;
 import com.fongmi.android.tv.player.ijk.IjkRuntimeProfilePolicy;
 import com.fongmi.android.tv.player.ijk.IjkRuntimeProfiles;
-import com.fongmi.android.tv.player.danmaku.DanmakuUrlPolicy;
+import com.fongmi.android.tv.utils.DanmakuUrlPolicy;
 import com.fongmi.android.tv.player.danmaku.LiveDanmakuBatcher;
 import com.fongmi.android.tv.player.danmaku.LiveDanmakuBuffer;
 import com.fongmi.android.tv.player.danmaku.LiveDanmakuMessage;
 import com.fongmi.android.tv.player.danmaku.LiveDanmakuMetrics;
 import com.fongmi.android.tv.player.danmaku.LiveDanmakuParser;
 import com.fongmi.android.tv.player.danmaku.LiveDanmakuWebSocketSession;
-import com.fongmi.android.tv.player.lut.DynamicLutEffect;
-import com.fongmi.android.tv.player.lut.LutEffectFactory;
+import com.fongmi.android.tv.medialut.DynamicLutEffect;
+import com.fongmi.android.tv.medialut.LutEffectFactory;
 import com.fongmi.android.tv.player.lut.LutEligibility;
-import com.fongmi.android.tv.player.lut.LutPreset;
-import com.fongmi.android.tv.player.lut.LutSetting;
-import com.fongmi.android.tv.player.lut.LutStore;
-import com.fongmi.android.tv.player.lut.MpvLutShader;
-import com.fongmi.android.tv.player.lut.MpvLutShaderFactory;
+import com.fongmi.android.tv.medialut.LutPreset;
+import com.fongmi.android.tv.medialut.LutSetting;
+import com.fongmi.android.tv.medialut.LutStore;
+import com.fongmi.android.tv.medialut.MpvLutShader;
+import com.fongmi.android.tv.medialut.MpvLutShaderFactory;
 import com.fongmi.android.tv.player.mpv.MpvAutoController;
 import com.fongmi.android.tv.player.mpv.MpvAutoControlPolicy;
 import com.fongmi.android.tv.player.mpv.MpvAutoOutputPolicy;
@@ -96,7 +96,7 @@ import com.fongmi.android.tv.player.mpv.MpvAutoRenderPolicy;
 import com.fongmi.android.tv.player.mpv.MpvBackCacheController;
 import com.fongmi.android.tv.player.mpv.MpvBackCachePolicy;
 import com.fongmi.android.tv.player.mpv.MpvCacheTargetCoordinator;
-import com.fongmi.android.tv.player.mpv.MpvConfigStore;
+import com.fongmi.android.tv.core.mpvconf.MpvConfigStore;
 import com.fongmi.android.tv.player.mpv.MpvForwardCacheController;
 import com.fongmi.android.tv.player.mpv.MpvForwardCachePolicy;
 import com.fongmi.android.tv.player.mpv.MpvHlsVariantController;
@@ -122,12 +122,13 @@ import com.fongmi.android.tv.setting.PlaybackPerformanceCatalog;
 import com.fongmi.android.tv.setting.PlaybackPerformanceSetting;
 import com.fongmi.android.tv.setting.PlaybackProfileAbSetting;
 import com.fongmi.android.tv.setting.PlayerSetting;
-import com.fongmi.android.tv.subtitle.RealtimeSubtitleController;
 import com.fongmi.android.tv.utils.LocalProxyDebug;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Task;
 import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.net.OkHttp;
 import com.google.common.net.HttpHeaders;
@@ -146,8 +147,19 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.fongmi.android.tv.trace.PlaybackTrace;
+import com.fongmi.android.tv.playstate.PlayerHelper;
 
-public class PlayerManager implements ParseCallback {
+/**
+ * 播放器门面。
+ *
+ * <p>ADR-0053 删除了曾经的 {@code core.player.PlayerHandle}：43 个方法、唯一引用者是本类、
+ * {@code ui} 里 0 个使用者——「建了但没人接」的抽象不构成交付。
+ * {@code ui} 对播放器的依赖改用「搬类」解决（见 {@code T11-0}）。
+ */
+public class PlayerManager implements ParseCallback, com.fongmi.android.tv.danmakuapi.DanmakuPlayer,
+        com.fongmi.android.tv.medialut.LutPlayer, com.fongmi.android.tv.playstate.MediaTuning,
+        com.fongmi.android.tv.playstate.PlaybackControl, com.fongmi.android.tv.playstate.PlaybackStateView {
 
     public static final String RELOAD_LUT_WARMUP = "__webhtv_lut_warmup_reload__";
     static final int FALLBACK_NONE = 0;
@@ -265,7 +277,7 @@ public class PlayerManager implements ParseCallback {
     private long pendingSwitchPositionMs = C.TIME_UNSET;
     private long pendingInitialStartPositionMs = C.TIME_UNSET;
     /**
-     * 宿主从 History 里恢复出来的外挂字幕，等本次起播前注入。
+     * 宿主从观影记录里恢复出来的外挂字幕，等本次起播前注入。
      *
      * <p>不让宿主直接改 spec：spec 在 {@code parse()} 路径里是 PlayerManager 自己
      * 构造的，宿主拿不到。取用一次即清，避免换集时复用上一集的字幕。
@@ -1225,7 +1237,7 @@ public class PlayerManager implements ParseCallback {
     public boolean shouldKeepVideoShutterClosed() {
         return isMpv()
                 && MpvPerformanceSetting.isAutoSurfaceDirectEnabled()
-                && Util.isLeanback()
+                && DeviceModePolicy.current().isTv()
                 && engine != null && engine.isHard()
                 && MpvPerformanceSetting.getOutputMode() == MpvPerformanceSetting.OUTPUT_AUTO
                 && !mpvAutoOutputEvaluated
@@ -1338,7 +1350,7 @@ public class PlayerManager implements ParseCallback {
         spec.setSub(sub);
         // 这里是本地文件、在线搜索、AI 翻译、局域网推送四条路径的唯一收口，
         // 一处上报就够，不需要在各 UI 入口分别接线。集地址由宿主从自己的
-        // History 里取，PlayerManager 不掺和历史记录的事。
+        // 记录里取，PlayerManager 不掺和观看历史的事。
         callback.onSubtitleSelected(sub);
         boolean automaticOutput = MpvPerformanceSetting.getOutputMode() == MpvPerformanceSetting.OUTPUT_AUTO;
         if (MpvAutoOutputPolicy.shouldLeaveSurfaceDirectForSubtitle(automaticOutput, isMpvSurfaceDirect(), true, false)) {
@@ -1405,7 +1417,6 @@ public class PlayerManager implements ParseCallback {
         clearPendingSubtitleApply();
         if (listener != null) listener.accept(applied);
     }
-
 
     /**
      * 轨道就绪后把待校验的外挂字幕选成当前轨道，并复核真实结果。
@@ -1512,8 +1523,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public static MediaMetadata buildMetadata(String title, String artist, String artUri) {
-        Uri artwork = TextUtils.isEmpty(artUri) ? null : Uri.parse(artUri);
-        return new MediaMetadata.Builder().setTitle(title).setArtist(artist).setArtworkUri(artwork).build();
+        return com.fongmi.android.tv.playstate.MediaMetadataFactory.build(title, artist, artUri);
     }
 
     public void setMetadata(MediaMetadata data) {
@@ -1606,6 +1616,29 @@ public class PlayerManager implements ParseCallback {
         if (danmakuController != null) danmakuController.sendNow(text);
     }
 
+    /**
+     * 变速监听点（批次 C.3 剪环）。
+     *
+     * <p>{@code player ↔ subtitle} 原是一对 1/8 的双向依赖。8 条 {@code subtitle → player}
+     * 里 5 条指向 {@code player.audio.*} 基础设施，属合法向下依赖；错的只有
+     * {@code player → subtitle} 这一条 —— 播放核心为了"变速时关掉实时字幕"直接
+     * {@code RealtimeSubtitleController.get()}。
+     *
+     * <p>这里把方向反过来：播放核心只发出"用户把速度调离 1.0"这个事实，
+     * 由字幕侧注册监听自行决定要不要停。播放核心不再认识字幕类型。
+     */
+    public interface SpeedChangeListener {
+        /** 用户把播放速度调到非 1.0；实现方负责在此暂停自身功能。 */
+        void onNonNormalSpeed(float speed);
+    }
+
+    private volatile SpeedChangeListener speedChangeListener;
+
+    /** 注册变速监听；传 {@code null} 取消。由字幕侧在启用实时字幕时注册。 */
+    public void setSpeedChangeListener(SpeedChangeListener listener) {
+        this.speedChangeListener = listener;
+    }
+
     public String setSpeed(float speed) {
         speedToggleState.clear();
         return applySpeed(speed);
@@ -1613,10 +1646,8 @@ public class PlayerManager implements ParseCallback {
 
     private String applySpeed(float speed) {
         if (!player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) return getSpeedText();
-        RealtimeSubtitleController realtime = RealtimeSubtitleController.get();
-        if (Math.abs(speed - 1f) > 0.001f && (realtime.isEnabled() || realtime.isPreparing())) {
-            realtime.disable();
-            Notify.show(R.string.subtitle_realtime_speed_disabled);
+        if (Math.abs(speed - 1f) > 0.001f && speedChangeListener != null) {
+            speedChangeListener.onNonNormalSpeed(speed);
         }
         if (Math.abs(speed - userPlaybackSpeed) >= 0.001f) {
             invalidatePlaybackProfileAssessments(
@@ -4287,7 +4318,6 @@ public void resetTrack(int type) {
         return evaluateIjkFirstFrameWatchdog(facts, sample, now);
     }
 
-
     private boolean evaluateIjkFirstFrameWatchdog(
             IjkRuntimeProfileController.Facts facts,
             IjkRuntimeProfileController.RuntimeSample sample,
@@ -5802,7 +5832,7 @@ public void resetTrack(int type) {
         mpv.setSurfaceDirectOverride(null);
         boolean autoDirectEligible = MpvAutoOutputPolicy.canStartSurfaceDirect(
                 engine.isHard(),
-                Util.isLeanback(),
+                DeviceModePolicy.current().isTv(),
                 videoEffectsActive || videoEffectsDirty || MpvPerformanceSetting.isInterpolation()
                         || lutAllowed && LutSetting.isEnabled(),
                 MpvConfigStore.hasGpuVideoProcessing());
@@ -5811,7 +5841,7 @@ public void resetTrack(int type) {
             autoDirectEligible = false;
         }
         boolean shouldStartDirect = MpvPerformanceSetting.shouldUseSurfaceDirect(
-                autoDirectEligible, Util.isLeanback(), engine.isHard());
+                autoDirectEligible, DeviceModePolicy.current().isTv(), engine.isHard());
         boolean externalSubtitleActive = spec != null && spec.getSubs() != null && !spec.getSubs().isEmpty();
         boolean leaveForSubtitle = MpvAutoOutputPolicy.shouldLeaveSurfaceDirectForSubtitle(
                 automaticOutput, mpv.isSurfaceDirect(), externalSubtitleActive, mpvExplicitSubtitlePreference);
@@ -5947,14 +5977,14 @@ public void resetTrack(int type) {
                 && mpv.isDv7Hdr10Active();
         MpvAutoOutputPolicy.DolbyVisionSupport dolbyVisionSupport = dolbyVision
                 ? CodecCapabilityInspector.dolbyVisionSupport(
-                App.get(), videoDetails, format, width, height)
+                AppContext.current().context(), videoDetails, format, width, height)
                 : MpvAutoOutputPolicy.DolbyVisionSupport.UNKNOWN;
         MpvAutoOutputPolicy.DolbyVisionSupport profile81Support =
                 dolbyVision && videoDetails.dolbyVisionProfile() == 7
                         && PlaybackPerformanceSetting.getMpvDv7HandlingMode()
                         == PlaybackPerformanceSetting.DV7_HANDLING_P81
                         ? CodecCapabilityInspector.dolbyVisionProfileSupport(
-                        App.get(), 8, videoDetails.dolbyVisionLevel(),
+                        AppContext.current().context(), 8, videoDetails.dolbyVisionLevel(),
                         videoDetails.sourceCodecs(), format, width, height)
                         : MpvAutoOutputPolicy.DolbyVisionSupport.UNKNOWN;
         boolean dv7HandlingChanged = dolbyVision
@@ -5963,7 +5993,7 @@ public void resetTrack(int type) {
         MpvAutoOutputPolicy.DolbyVisionSupport hevcHdr10Support =
                 dolbyVision && videoDetails.dolbyVisionProfile() == 8
                         ? CodecCapabilityInspector.hevcHdr10Support(
-                        App.get(), format, width, height)
+                        AppContext.current().context(), format, width, height)
                         : MpvAutoOutputPolicy.DolbyVisionSupport.UNKNOWN;
         boolean dv8HandlingChanged = dolbyVision
                 && videoDetails.dolbyVisionProfile() == 8
@@ -5982,7 +6012,7 @@ public void resetTrack(int type) {
                 && mpv.isDv7Hdr10Active();
         MpvAutoOutputPolicy.Decision decision = MpvAutoOutputPolicy.evaluate(
                 width, height, engine.isHard(),
-                Util.isLeanback(), lutOrFilterActive, customGpuProcessing,
+                DeviceModePolicy.current().isTv(), lutOrFilterActive, customGpuProcessing,
                 dolbyVisionSupport,
                 dolbyVision ? videoDetails.dolbyVisionProfile() : C.INDEX_UNSET,
                 dv7Hdr10FallbackEnabled,
@@ -5997,8 +6027,8 @@ public void resetTrack(int type) {
                 PlaybackPerformanceSetting.isAuto(
                         PlayerSetting.MPV, PlaybackPerformanceCatalog.MPV_RENDER),
                 engine.isHard(), dolbyVisionProfile, dolbyVisionSupport,
-                MPVLib.isBundledVulkanEnabled(App.get()),
-                MPVLib.isDeviceVulkan13Capable(App.get()),
+                MPVLib.isBundledVulkanEnabled(AppContext.current().context()),
+                MPVLib.isDeviceVulkan13Capable(AppContext.current().context()),
                 currentlyVulkan, mpvAutoVulkanDisabledForItem,
                 mpv.isDv7FelOutputEnabled());
         boolean enableAutoVulkan = renderDecision.action()
@@ -6057,7 +6087,7 @@ public void resetTrack(int type) {
                                 PlaybackTelemetry.DecisionInput.number("width", width, PlaybackAutoContext.ValueSource.PLAYER_CALLBACK, PlaybackAutoContext.Confidence.HIGH),
                                 PlaybackTelemetry.DecisionInput.number("height", height, PlaybackAutoContext.ValueSource.PLAYER_CALLBACK, PlaybackAutoContext.Confidence.HIGH),
                                 PlaybackTelemetry.DecisionInput.bool("hard_decode", engine.isHard(), PlaybackAutoContext.ValueSource.PLAYBACK_REQUEST, PlaybackAutoContext.Confidence.HIGH),
-                                PlaybackTelemetry.DecisionInput.bool("leanback", Util.isLeanback(), PlaybackAutoContext.ValueSource.SYSTEM_API, PlaybackAutoContext.Confidence.HIGH),
+                                PlaybackTelemetry.DecisionInput.bool("leanback", DeviceModePolicy.current().isTv(), PlaybackAutoContext.ValueSource.SYSTEM_API, PlaybackAutoContext.Confidence.HIGH),
                                 PlaybackTelemetry.DecisionInput.bool("tracks_ready", tracksReady, PlaybackAutoContext.ValueSource.PLAYER_CALLBACK, PlaybackAutoContext.Confidence.HIGH),
                                 PlaybackTelemetry.DecisionInput.bool("early_evaluation", earlyEvaluation, PlaybackAutoContext.ValueSource.PLAYER_MANAGER, PlaybackAutoContext.Confidence.HIGH),
                                 PlaybackTelemetry.DecisionInput.bool("subtitle_active", subtitleActive, PlaybackAutoContext.ValueSource.PLAYBACK_REQUEST, PlaybackAutoContext.Confidence.HIGH),
@@ -6519,35 +6549,6 @@ public void resetTrack(int type) {
         });
     }
 
-    private void prepareExoSpeedForMediaItem(int generation) {
-        if (!isExo() || player == null || !player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
-            exoSpeedRestoreState.clear();
-            return;
-        }
-        float actualSpeed = player.getPlaybackParameters().speed;
-        float targetSpeed = getSpeed();
-        // Avoid configuring MediaCodec with an accelerated operating rate on affected Android TV decoders.
-        setActualPlaybackSpeed(exoSpeedRestoreState.beginPrepare(generation, targetSpeed));
-        if (SpiderDebug.isEnabled()) SpiderDebug.log("player", "exo speed prepare generation=%d target=%.2f previous=%.2f", generation, targetSpeed, actualSpeed);
-    }
-
-    private void restoreExoSpeedAfterPrepare(int generation) {
-        if (!isExo() || player == null || !player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) return;
-        float speed = exoSpeedRestoreState.takeReadySpeed(generation);
-        if (Float.isNaN(speed)) return;
-        setActualPlaybackSpeed(speed);
-        if (SpiderDebug.isEnabled()) SpiderDebug.log("player", "exo speed restored generation=%d target=%.2f", generation, speed);
-    }
-
-    private void cancelExoSpeedPrepare(int generation) {
-        exoSpeedRestoreState.cancelPrepare(generation);
-        if (SpiderDebug.isEnabled()) SpiderDebug.log("player", "exo speed prepare canceled generation=%d", generation);
-    }
-
-    private void setActualPlaybackSpeed(float speed) {
-        player.setPlaybackParameters(player.getPlaybackParameters().withSpeed(speed));
-    }
-
     private void setMediaItemNow(long timeout, boolean notifyPrepare) {
         if (spec == null || spec.getUrl() == null || engine == null) return;
         prepareExoFrameSchedulingForNewPlayback();
@@ -6708,7 +6709,7 @@ public void resetTrack(int type) {
     private void registerNoisyReceiver() {
         if (noisyReceiverRegistered) return;
         try {
-            App.get().registerReceiver(noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+            AppContext.current().context().registerReceiver(noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
             noisyReceiverRegistered = true;
         } catch (Throwable e) {
             if (SpiderDebug.isEnabled()) SpiderDebug.log("player", "register noisy receiver failed error=%s", causeChain(e));
@@ -6718,7 +6719,7 @@ public void resetTrack(int type) {
     private void unregisterNoisyReceiver() {
         if (!noisyReceiverRegistered) return;
         try {
-            App.get().unregisterReceiver(noisyReceiver);
+            AppContext.current().context().unregisterReceiver(noisyReceiver);
         } catch (Throwable e) {
             if (SpiderDebug.isEnabled()) SpiderDebug.log("player", "unregister noisy receiver failed error=%s", causeChain(e));
         }
@@ -6768,7 +6769,7 @@ public void resetTrack(int type) {
     }
 
     private AudioManager audioManager() {
-        return (AudioManager) App.get().getSystemService(Context.AUDIO_SERVICE);
+        return (AudioManager) AppContext.current().context().getSystemService(Context.AUDIO_SERVICE);
     }
 
     private static final class AudioFocusApi26 {
@@ -6830,10 +6831,6 @@ public void resetTrack(int type) {
                 && !engine.supportsNativeLut()
                 && canWarmLutPipeline()
                 && TextUtils.isEmpty(getLutUnavailableReason());
-    }
-
-    private boolean shouldPrepareLutBeforePlay() {
-        return false;
     }
 
     public void applyLut(boolean notify) {
@@ -7372,7 +7369,7 @@ public void resetTrack(int type) {
     private void connectLiveDanmakuSession(String url) {
         if (TextUtils.isEmpty(url)) return;
         if (liveDanmakuSession == null) {
-            liveDanmakuSession = new LiveDanmakuWebSocketSession(App.get(), new LiveDanmakuWebSocketSession.Listener() {
+            liveDanmakuSession = new LiveDanmakuWebSocketSession(AppContext.current().context(), new LiveDanmakuWebSocketSession.Listener() {
                 @Override
                 public void onStateChanged(LiveDanmakuWebSocketSession.State state, long generation, String sourceUrl, int code, String detail) {
                     liveDanmakuGeneration = generation;
@@ -8842,8 +8839,8 @@ public void resetTrack(int type) {
         }
 
         /**
-         * 用户选中了一个外挂字幕。宿主负责写进自己的 History——PlayerManager
-         * 不持有 History 引用，也不该持有。
+         * 用户选中了一个外挂字幕。宿主负责写进自己的观看记录——PlayerManager
+         * 不持有那类引用，也不该持有。
          */
         default void onSubtitleSelected(Sub sub) {
         }
@@ -9776,13 +9773,13 @@ public void resetTrack(int type) {
 
     private int resolveManualPlayer(int type) {
         if (PlayerSetting.isPlayerAvailable(type)) return type;
-        SpiderDebug.log("player", "manual player unavailable type=%s package=%s", getPlayerText(type), App.get().getPackageName());
+        SpiderDebug.log("player", "manual player unavailable type=%s package=%s", getPlayerText(type), AppContext.current().context().getPackageName());
         Notify.show(ResUtil.getString(R.string.error_play_ijk_unavailable));
         return playerType;
     }
 
     private void logUnavailablePlayer(int from, int to) {
-        SpiderDebug.log("player", "player unavailable from=%s to=%s package=%s", getPlayerText(from), getPlayerText(to), App.get().getPackageName());
+        SpiderDebug.log("player", "player unavailable from=%s to=%s package=%s", getPlayerText(from), getPlayerText(to), AppContext.current().context().getPackageName());
     }
 
     private void resetPlayerFallback() {

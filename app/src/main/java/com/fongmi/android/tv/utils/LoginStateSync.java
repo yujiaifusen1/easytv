@@ -8,7 +8,8 @@ import android.util.Xml;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.gitcloud.secure.GitCloudTokenStore;
-import com.fongmi.android.tv.setting.Setting;
+import com.github.catvod.utils.Prefers;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.utils.Path;
 import com.google.gson.JsonObject;
@@ -91,12 +92,12 @@ public class LoginStateSync {
             String json = App.gson().toJson(snapshot);
             boolean cached = writeLearningCache(SNAPSHOT_CACHE_FILE, json);
             if (cached) {
-                if (!TextUtils.isEmpty(Setting.getLoginStateSnapshot())) Setting.putLoginStateSnapshot("");
+                if (!TextUtils.isEmpty(Prefers.getString("login_state_snapshot"))) Prefers.put("login_state_snapshot", "");
             } else {
-                Setting.putLoginStateSnapshot(json);
+                Prefers.put("login_state_snapshot", json);
             }
             clearLearningCache(FINDINGS_CACHE_FILE);
-            if (!TextUtils.isEmpty(Setting.getLoginStateFindings())) Setting.putLoginStateFindings("");
+            if (!TextUtils.isEmpty(Prefers.getString("login_state_findings"))) Prefers.put("login_state_findings", "");
         }
         SpiderDebug.log("sync", "login state learning started files=%d elapsedMs=%d", snapshot.entries.size(), SystemClock.elapsedRealtime() - startedAt);
     }
@@ -106,7 +107,7 @@ public class LoginStateSync {
         String snapshotJson;
         synchronized (LEARNING_LOCK) {
             snapshotJson = readLearningCache(SNAPSHOT_CACHE_FILE);
-            if (TextUtils.isEmpty(snapshotJson)) snapshotJson = Setting.getLoginStateSnapshot();
+            if (TextUtils.isEmpty(snapshotJson)) snapshotJson = Prefers.getString("login_state_snapshot");
         }
         Snapshot before = snapshotFromJson(snapshotJson);
         if (before.entries.isEmpty()) {
@@ -132,18 +133,18 @@ public class LoginStateSync {
             String json = App.gson().toJson(candidates);
             boolean cached = writeLearningCache(FINDINGS_CACHE_FILE, json);
             if (cached) {
-                if (!TextUtils.isEmpty(Setting.getLoginStateFindings())) Setting.putLoginStateFindings("");
+                if (!TextUtils.isEmpty(Prefers.getString("login_state_findings"))) Prefers.put("login_state_findings", "");
             } else {
-                Setting.putLoginStateFindings(json);
+                Prefers.put("login_state_findings", json);
             }
-            if (!TextUtils.isEmpty(Setting.getLoginStateSnapshot())) Setting.putLoginStateSnapshot("");
+            if (!TextUtils.isEmpty(Prefers.getString("login_state_snapshot"))) Prefers.put("login_state_snapshot", "");
         }
         SpiderDebug.log("sync", "login state learning finished changed=%d selected=%d pending=%d contentBytes=%d skippedContent=%d scanMs=%d scoreMs=%d totalMs=%d", candidates.size(), selected.size(), pending.size(), budget.consumed(), budget.skipped(), scanFinishedAt - startedAt, scoreFinishedAt - scanFinishedAt, SystemClock.elapsedRealtime() - startedAt);
         return new LearnResult(selected, pending, true);
     }
 
     public static boolean hasLearningSnapshot() {
-        return hasLearningCache(SNAPSHOT_CACHE_FILE) || !TextUtils.isEmpty(Setting.getLoginStateSnapshot());
+        return hasLearningCache(SNAPSHOT_CACHE_FILE) || !TextUtils.isEmpty(Prefers.getString("login_state_snapshot"));
     }
 
     public static int learnedCount() {
@@ -151,11 +152,11 @@ public class LoginStateSync {
     }
 
     public static List<String> learnedPaths() {
-        return normalizeLines(Setting.getLoginStatePaths());
+        return normalizeLines(Prefers.getString("login_state_paths"));
     }
 
     public static List<String> pendingPaths() {
-        List<String> result = prunePending(learnedPaths(), normalizeLines(Setting.getLoginStatePendingPaths()));
+        List<String> result = prunePending(learnedPaths(), normalizeLines(Prefers.getString("login_state_pending_paths")));
         return result.size() <= MAX_PENDING_PATHS ? result : new ArrayList<>(result.subList(0, MAX_PENDING_PATHS));
     }
 
@@ -164,7 +165,7 @@ public class LoginStateSync {
             String json;
             synchronized (LEARNING_LOCK) {
                 json = readLearningCache(FINDINGS_CACHE_FILE);
-                if (TextUtils.isEmpty(json)) json = Setting.getLoginStateFindings();
+                if (TextUtils.isEmpty(json)) json = Prefers.getString("login_state_findings");
             }
             Candidate[] array = App.gson().fromJson(json, Candidate[].class);
             if (array == null) return Collections.emptyList();
@@ -178,22 +179,22 @@ public class LoginStateSync {
 
     public static void savePaths(List<String> paths) {
         List<String> learned = normalizePathList(paths);
-        Setting.putLoginStatePaths(pathsText(learned));
-        Setting.putLoginStatePendingPaths(pathsText(prunePending(learned, pendingPaths())));
+        Prefers.put("login_state_paths", pathsText(learned));
+        Prefers.put("login_state_pending_paths", pathsText(prunePending(learned, pendingPaths())));
     }
 
     public static void resetLearningResults() {
         clearLearningCache(FINDINGS_CACHE_FILE);
-        Setting.putLoginStatePendingPaths("");
-        if (!TextUtils.isEmpty(Setting.getLoginStateFindings())) Setting.putLoginStateFindings("");
+        Prefers.put("login_state_pending_paths", "");
+        if (!TextUtils.isEmpty(Prefers.getString("login_state_findings"))) Prefers.put("login_state_findings", "");
     }
 
     public static List<String> confirmPending() {
         LinkedHashSet<String> merged = new LinkedHashSet<>(learnedPaths());
         merged.addAll(pendingPaths());
         List<String> result = new ArrayList<>(merged);
-        Setting.putLoginStatePaths(pathsText(result));
-        Setting.putLoginStatePendingPaths("");
+        Prefers.put("login_state_paths", pathsText(result));
+        Prefers.put("login_state_pending_paths", "");
         return result;
     }
 
@@ -536,7 +537,7 @@ public class LoginStateSync {
             learned.add(candidate.path);
         }
         List<String> result = learned.asList();
-        Setting.putLoginStatePaths(pathsText(result));
+        Prefers.put("login_state_paths", pathsText(result));
         return result;
     }
 
@@ -557,7 +558,7 @@ public class LoginStateSync {
             pending.add(candidate.path);
         }
         List<String> result = prunePending(learned.asList(), pending.asList());
-        Setting.putLoginStatePendingPaths(pathsText(result));
+        Prefers.put("login_state_pending_paths", pathsText(result));
         if (omitted > 0) SpiderDebug.log("sync", "login state pending capped limit=%d omitted=%d", MAX_PENDING_PATHS, omitted);
         return result;
     }
@@ -634,7 +635,7 @@ public class LoginStateSync {
 
     private static List<String> externalLearningPaths() {
         LinkedHashSet<String> paths = new LinkedHashSet<>();
-        for (String path : SyncFiles.getPaths(Setting.getSyncPaths())) {
+        for (String path : SyncFiles.getPaths(Prefers.getString("sync_paths", "TV\nTVBox\nTVData"))) {
             path = normalize(ROOT_SDCARD + "/" + path);
             if (!path.isEmpty()) paths.add(path);
         }
@@ -705,7 +706,7 @@ public class LoginStateSync {
         String name = sharedPrefsName(path);
         if (TextUtils.isEmpty(name) || data == null || data.length == 0) return 0;
         try {
-            SharedPreferences.Editor editor = App.get().getSharedPreferences(name, Context.MODE_PRIVATE).edit();
+            SharedPreferences.Editor editor = AppContext.current().context().getSharedPreferences(name, Context.MODE_PRIVATE).edit();
             int count = parseSharedPrefs(data, editor);
             if (count <= 0) return 0;
             if (!editor.commit()) throw new IOException("SharedPreferences commit failed");
@@ -909,7 +910,7 @@ public class LoginStateSync {
     }
 
     private static File learningCacheFile(String name) {
-        File directory = new File(App.get().getNoBackupFilesDir(), LEARNING_CACHE_DIR);
+        File directory = new File(AppContext.current().context().getNoBackupFilesDir(), LEARNING_CACHE_DIR);
         if (!directory.exists()) directory.mkdirs();
         return new File(directory, name);
     }
@@ -964,9 +965,9 @@ public class LoginStateSync {
         File cached = cachedAppRoot;
         if (cached != null) return cached;
         try {
-            cached = new File(App.get().getApplicationInfo().dataDir).getCanonicalFile();
+            cached = new File(AppContext.current().context().getApplicationInfo().dataDir).getCanonicalFile();
         } catch (Exception e) {
-            cached = new File(App.get().getApplicationInfo().dataDir);
+            cached = new File(AppContext.current().context().getApplicationInfo().dataDir);
         }
         cachedAppRoot = cached;
         return cached;
@@ -1087,7 +1088,7 @@ public class LoginStateSync {
     private static String normalize(String path) {
         if (path == null) return "";
         String appRoot = appRoot().getAbsolutePath().replace('\\', '/');
-        String dataRoot = new File(App.get().getApplicationInfo().dataDir).getAbsolutePath().replace('\\', '/');
+        String dataRoot = new File(AppContext.current().context().getApplicationInfo().dataDir).getAbsolutePath().replace('\\', '/');
         String sdcardRoot = sdcardRoot().getAbsolutePath().replace('\\', '/');
         String value = path.trim().replace('\\', '/').replace("file://", "");
         if (value.startsWith(appRoot)) value = ROOT_APP + "/" + value.substring(appRoot.length());

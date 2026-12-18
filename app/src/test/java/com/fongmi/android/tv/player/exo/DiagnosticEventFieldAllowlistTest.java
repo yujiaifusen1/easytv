@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 /**
  * Locks the join between a diagnostic producer and the schema allowlist.
@@ -68,7 +69,9 @@ public class DiagnosticEventFieldAllowlistTest {
                         .observed("notARegisteredDiagnosticField", 0));
     }
 
+    /** 读文件；路径不存在时交给 SourcePaths 补 Tv/Phone 后缀（见 sourcePath 的注释）。 */
     private static String read(Path path) throws Exception {
+        if (!Files.exists(path)) path = SourcePaths.resolve(path.toString());
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
     }
 
@@ -76,7 +79,7 @@ public class DiagnosticEventFieldAllowlistTest {
         Path path = Path.of("src", parts[0], parts[1]);
         for (int i = 2; i < parts.length; i++) path = path.resolve(parts[i]);
         if (Files.exists(path)) return path;
-        path = Path.of("app", "src", parts[0], parts[1]);
+        path = Path.of("src", parts[0], parts[1]);
         for (int i = 2; i < parts.length; i++) path = path.resolve(parts[i]);
         return path;
     }

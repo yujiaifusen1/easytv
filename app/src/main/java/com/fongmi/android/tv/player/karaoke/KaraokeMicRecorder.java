@@ -14,8 +14,10 @@ import androidx.core.content.ContextCompat;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.utils.Task;
+import com.fongmi.android.tv.core.AppContext;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import com.fongmi.android.tv.karaokescore.KaraokePitchSample;
 
 public class KaraokeMicRecorder {
 
@@ -39,7 +41,7 @@ public class KaraokeMicRecorder {
     }
 
     public boolean hasPermission() {
-        return ContextCompat.checkSelfPermission(App.get(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        return ContextCompat.checkSelfPermission(AppContext.current().context(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
     public boolean isRunning() {

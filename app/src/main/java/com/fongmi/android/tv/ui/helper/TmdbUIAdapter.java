@@ -1,5 +1,8 @@
 package com.fongmi.android.tv.ui.helper;
 
+import com.fongmi.android.tv.service.TmdbMatcher;
+import com.fongmi.android.tv.service.TmdbMatchPolicy;
+import com.fongmi.android.tv.utils.EpisodeSeasonPolicy;
 import android.app.Activity;
 import android.text.TextUtils;
 
@@ -23,12 +26,13 @@ import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.service.AiRecommendationService;
 import com.fongmi.android.tv.service.PersonalRecommendationService;
 import com.fongmi.android.tv.service.TmdbService;
+import com.fongmi.android.tv.core.setting.SettingSource;
 import com.fongmi.android.tv.setting.Setting;
-import com.fongmi.android.tv.title.MediaTitleLearningExample;
+import com.fongmi.android.tv.utils.MediaTitleLearningExample;
 import com.fongmi.android.tv.title.MediaTitleLearningStore;
-import com.fongmi.android.tv.title.MediaTitleParser;
-import com.fongmi.android.tv.title.MediaTitleRequest;
-import com.fongmi.android.tv.title.MediaTitleResolution;
+import com.fongmi.android.tv.utils.MediaTitleParser;
+import com.fongmi.android.tv.utils.MediaTitleRequest;
+import com.fongmi.android.tv.utils.MediaTitleResolution;
 import com.fongmi.android.tv.title.MediaTitleResolver;
 import com.fongmi.android.tv.utils.EpisodeTitleFormatter;
 import com.fongmi.android.tv.utils.ResUtil;
@@ -36,7 +40,6 @@ import com.fongmi.android.tv.utils.Task;
 import com.fongmi.android.tv.utils.TmdbDetailCache;
 import com.fongmi.android.tv.utils.TmdbLanguagePolicy;
 import com.fongmi.android.tv.utils.TmdbImageSelector;
-import com.fongmi.android.tv.utils.Util;
 import com.github.catvod.crawler.SpiderDebug;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
@@ -68,7 +71,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 2. 加载详情、演员、简介等元数据
  * 3. 把元数据写回 {@link Vod} 并通过 {@link RefreshEvent#vod(Vod)} 推送到 UI
  *
- * 该类位于 src/main，被 mobile / leanback 两个 flavor 共享，因此只依赖
+ * 该类被 TV 与触屏两侧共用，因此只依赖
  * 两端都存在的事件机制，不直接操作各自布局生成的 binding 字段。
  */
 public class TmdbUIAdapter {
@@ -1297,12 +1300,6 @@ public class TmdbUIAdapter {
                 + EpisodeSeasonSnapshot.structureFingerprint(flag == null ? null : flag.getEpisodes(), seasonCounts);
     }
 
-    private Map<Integer, Integer> currentSeasonCounts() {
-        Map<Integer, Integer> counts = new HashMap<>();
-        for (SeasonOption option : seasonOptions) counts.put(option.getSeasonNumber(), option.getEpisodeCount());
-        return counts;
-    }
-
     static void clearEpisodeMetadata(Flag flag) {
         if (flag == null || flag.getEpisodes() == null) return;
         for (Episode episode : flag.getEpisodes()) {
@@ -1368,7 +1365,6 @@ public class TmdbUIAdapter {
             return episodeCount;
         }
     }
-
 
     private String activityIntentTitle() {
         return activity == null || activity.getIntent() == null ? "" : activity.getIntent().getStringExtra("name");
@@ -1497,7 +1493,6 @@ public class TmdbUIAdapter {
                 activity.getIntent().getStringExtra("key"),
                 activity.getIntent().getStringExtra("id"));
     }
-
 
     private void notifyVodChanged(Vod vod, int generation, RefreshEvent.Type type) {
         if (vod == null || !isCurrentGeneration(generation)) return;
@@ -2090,7 +2085,7 @@ public class TmdbUIAdapter {
             if (hasEpisodeMetadataChanged(episode.getTmdbEpisode(), tmdbEp)) changed = true;
             episode.setTmdbEpisode(tmdbEp);
             if (!tmdbEp.getTitle().isEmpty()) {
-                String displayName = EpisodeTitleFormatter.withSourceFileSize(episode.getName(), EpisodeTitleFormatter.formatTmdbTitle(tmdbEp.getNumber(), tmdbEp.getTitle()), Setting.isTmdbEpisodeFileSize());
+                String displayName = EpisodeTitleFormatter.withSourceFileSize(episode.getName(), EpisodeTitleFormatter.formatTmdbTitle(tmdbEp.getNumber(), tmdbEp.getTitle()), SettingSource.current().getBoolean("tmdb_episode_file_size", false));
                 if (TextUtils.equals(episode.getDisplayName(), displayName)) continue;
                 episode.setDisplayName(displayName);
                 changed = true;
@@ -2185,7 +2180,7 @@ public class TmdbUIAdapter {
                 String displayName = EpisodeTitleFormatter.withSourceFileSize(
                         episode.getName(),
                         EpisodeTitleFormatter.formatTmdbTitle(mappedNumber, tmdbEpisode.getTitle()),
-                        Setting.isTmdbEpisodeFileSize());
+                        SettingSource.current().getBoolean("tmdb_episode_file_size", false));
                 if (!TextUtils.equals(episode.getDisplayName(), displayName)) episode.setDisplayName(displayName);
             }
         }
@@ -2212,7 +2207,7 @@ public class TmdbUIAdapter {
             // 同上：已通过跨季映射校验，必须标记 mapped，否则源集号≠本季集号的条目会被严格匹配丢掉
             episode.setMappedTmdbEpisode(tmdbEpisode);
             if (!tmdbEpisode.getTitle().isEmpty()) {
-                String displayName = EpisodeTitleFormatter.withSourceFileSize(episode.getName(), EpisodeTitleFormatter.formatTmdbTitle(mappedNumber, tmdbEpisode.getTitle()), Setting.isTmdbEpisodeFileSize());
+                String displayName = EpisodeTitleFormatter.withSourceFileSize(episode.getName(), EpisodeTitleFormatter.formatTmdbTitle(mappedNumber, tmdbEpisode.getTitle()), SettingSource.current().getBoolean("tmdb_episode_file_size", false));
                 if (!TextUtils.equals(episode.getDisplayName(), displayName)) {
                     episode.setDisplayName(displayName);
                     changed = true;
@@ -2254,7 +2249,7 @@ public class TmdbUIAdapter {
                     String displayName = EpisodeTitleFormatter.withSourceFileSize(
                             episode.getName(),
                             EpisodeTitleFormatter.formatTmdbTitle(tmdbEpisode.getNumber(), tmdbEpisode.getTitle()),
-                            Setting.isTmdbEpisodeFileSize());
+                            SettingSource.current().getBoolean("tmdb_episode_file_size", false));
                     if (!TextUtils.equals(episode.getDisplayName(), displayName)) {
                         episode.setDisplayName(displayName);
                         changed = true;
@@ -2404,7 +2399,6 @@ public class TmdbUIAdapter {
         if (tmdbDetail == null) return new ArrayList<>();
         return tmdbService.backdrops(tmdbDetail, tmdbConfig);
     }
-
 
     public List<String> getPosters() {
         if (tmdbDetail == null) return new ArrayList<>();
@@ -2688,16 +2682,6 @@ public class TmdbUIAdapter {
             if (service != null) service.writeCachedTmdbPage(eventVod, currentItem, personalTmdbPage);
             if (eventVod != null) notifyVodChanged(eventVod, generation, RefreshEvent.Type.VOD_PERSONAL);
         });
-    }
-
-    private boolean hasMoreTmdbRelatedPages(JsonObject detail, String key) {
-        JsonObject object = detail != null && detail.has(key) && detail.get(key).isJsonObject() ? detail.getAsJsonObject(key) : null;
-        if (object == null || !object.has("total_pages") || object.get("total_pages").isJsonNull()) return false;
-        try {
-            return object.get("total_pages").getAsInt() > 1;
-        } catch (Throwable e) {
-            return false;
-        }
     }
 
     private boolean appendUnique(List<TmdbItem> target, List<TmdbItem> source) {

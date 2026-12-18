@@ -8,13 +8,14 @@ import java.nio.file.Path;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.fongmi.android.tv.testutil.SourcePaths;
 
 public class PlayerDisplaySettingSyncTest {
 
     @Test
     public void settingPagesUsePlaybackDisplayPreferences() throws Exception {
-        assertSettingPageUsesDisplayPreferences(read(sourcePath("mobile", "java").resolve(Path.of("com", "fongmi", "android", "tv", "ui", "fragment", "SettingPlayerFragment.java"))));
-        assertSettingPageUsesDisplayPreferences(read(sourcePath("leanback", "java").resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "SettingPlayerActivity.java"))));
+        assertSettingPageUsesDisplayPreferences(readSideJava("mobile", "com", "fongmi", "android", "tv", "ui", "fragment", "SettingPlayerFragment.java"));
+        assertSettingPageUsesDisplayPreferences(readSideJava("leanback", "com", "fongmi", "android", "tv", "ui", "activity", "SettingPlayerActivity.java"));
     }
 
     @Test
@@ -27,8 +28,9 @@ public class PlayerDisplaySettingSyncTest {
     @Test
     public void tvScreenDisplayDialogRowsUseTheThemeAwareContrastWiring() throws Exception {
         for (String flavor : new String[]{"leanback", "mobile"}) {
-            String layout = read(sourcePath(flavor, "res").resolve(Path.of("layout", "adapter_player_osd.xml")));
-            String dialog = read(sourcePath(flavor, "java").resolve(Path.of("com", "fongmi", "android", "tv", "ui", "dialog", "PlayerOsdDialog.java")));
+            // 4.4：该布局两侧逐字节相同，已合并进 main；java 侧仍按 flavor 各有一份。
+            String layout = read(Path.of("src", "main", "res", "layout", "adapter_player_osd.xml"));
+            String dialog = read(sourcePath("main", "java").resolve(Path.of("com", "fongmi", "android", "tv", "ui", "dialog", ("leanback".equals(flavor) ? "tv" : "phone"), ("leanback".equals(flavor) ? "PlayerOsdDialogTv.java" : "PlayerOsdDialogPhone.java"))));
             assertTrue(flavor + " 屏显行必须使用主题化行背景", layout.contains("@drawable/selector_player_settings_row"));
             assertTrue(flavor + " 屏显眼睛按钮必须使用主题化按钮背景", layout.contains("@drawable/selector_player_settings_switch"));
             assertTrue(flavor + " 屏显眼睛图标必须使用主题化前景", layout.contains("@color/player_settings_icon_tint"));
@@ -215,7 +217,7 @@ public class PlayerDisplaySettingSyncTest {
     /**
      * 需求：「只有全屏播放才显示媒体信息」。徽标开关与全屏判定是两条独立约束：
      * Source 需要暴露 isFullscreen()，四个宿主分别接上（两个 VideoActivity 读自己的 fullscreen 字段、
-     * 详情页内嵌小窗读 inlineFullscreen），未覆盖的宿主默认 false。
+     * 详情页内嵌小窗读 inlineState.fullscreen），未覆盖的宿主默认 false。
      */
     @Test
     public void mediaBadgesOnlyShowInFullscreenPlayback() throws Exception {
@@ -233,12 +235,15 @@ public class PlayerDisplaySettingSyncTest {
 
         Path videoActivity = Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java");
         for (String flavor : new String[]{"mobile", "leanback"}) {
-            String page = read(sourcePath(flavor, "java").resolve(videoActivity));
-            assertTrue(flavor + " 全屏状态必须传给 OSD", page.contains("return VideoActivity.this.isFullscreen();"));
+            String page = readSideJavaPath(flavor, videoActivity);
+            // c6 后实现类自己就是落地页，限定名带上 Tv/Phone 后缀。
+            String suffix = "leanback".equals(flavor) ? "Tv" : "Phone";
+            assertTrue(flavor + " 全屏状态必须传给 OSD",
+                    page.contains("return VideoActivity" + suffix + ".this.isFullscreen();"));
         }
 
         String tmdb = read(mainJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "TmdbDetailActivity.java")));
-        assertTrue("详情页内嵌小窗只有真正全屏后才显示媒体信息", tmdb.contains("return inlineFullscreen;"));
+        assertTrue("详情页内嵌小窗只有真正全屏后才显示媒体信息", tmdb.contains("return inlineState.fullscreen;"));
     }
 
     /**
@@ -356,7 +361,7 @@ public class PlayerDisplaySettingSyncTest {
     public void mobileLiveOsdSourceGatesMediaBadgesOnTheEmbeddedShelf() throws Exception {
         Path liveActivity = Path.of("com", "fongmi", "android", "tv", "ui", "activity", "LiveActivity.java");
 
-        String mobileLive = read(sourcePath("mobile", "java").resolve(liveActivity));
+        String mobileLive = readSideJavaPath("mobile", liveActivity);
         assertTrue("手机直播的 OSD Source 必须覆写 isFullscreen()", mobileLive.contains("public boolean isFullscreen()"));
         assertTrue("手机直播的内嵌窗格与 PiP 小窗都必须被判为非全屏",
                 mobileLive.contains("return !isEmbeddedLiveUi() && !isInPictureInPictureMode();"));
@@ -367,7 +372,7 @@ public class PlayerDisplaySettingSyncTest {
         assertTrue("isFullscreen() 覆写必须落在 PlayerOsdController.Source 匿名类体内",
                 mobileLive.indexOf("public boolean isFullscreen()") > mobileLive.indexOf("new PlayerOsdController.Source()"));
 
-        String leanbackLive = read(sourcePath("leanback", "java").resolve(liveActivity));
+        String leanbackLive = readSideJavaPath("leanback", liveActivity);
         assertFalse("电视直播恒全屏，不应覆写 isFullscreen()", leanbackLive.contains("public boolean isFullscreen()"));
     }
 
@@ -423,7 +428,27 @@ public class PlayerDisplaySettingSyncTest {
         return source.substring(start, end);
     }
 
+    /** 读文件；路径不存在时交给 SourcePaths 补 Tv/Phone 后缀（见 sourcePath 的注释）。 */
+
+    /** 按侧读 Java 源码；c6 后同名类是转发壳，实现带 Tv/Phone 后缀。 */
+    private static String readSideJava(String flavor, String... parts) throws Exception {
+        return new String(Files.readAllBytes(
+                com.fongmi.android.tv.testutil.SourcePaths.resolveForSide(
+                        "src/main/java/" + String.join("/", parts), flavor)),
+                StandardCharsets.UTF_8);
+    }
+
+
+    /** 按侧读一个已构造好的相对路径（形如 com/fongmi/.../X.java）。 */
+    private static String readSideJavaPath(String flavor, Path relative) throws Exception {
+        return new String(Files.readAllBytes(
+                com.fongmi.android.tv.testutil.SourcePaths.resolveForSide(
+                        "src/main/java/" + relative.toString().replace('\\', '/'), flavor)),
+                StandardCharsets.UTF_8);
+    }
+
     private static String read(Path path) throws Exception {
+        if (!Files.exists(path)) path = SourcePaths.resolve(path.toString());
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
     }
 
@@ -435,9 +460,13 @@ public class PlayerDisplaySettingSyncTest {
         return sourcePath("main", "res");
     }
 
+    /**
+     * 源集根。c6 之后只有 {@code main} 存在；{@code mobile}/{@code leanback} 的调用点
+     * 统一落到 main，再靠 {@link #read(Path)} 里的 SourcePaths 回退补上 Tv/Phone 后缀。
+     */
     private static Path sourcePath(String sourceSet, String kind) {
-        Path moduleRelative = Path.of("src", sourceSet, kind);
+        Path moduleRelative = Path.of("src", "main", kind);
         if (Files.exists(moduleRelative)) return moduleRelative;
-        return Path.of("app", "src", sourceSet, kind);
+        return Path.of("src", "main", kind);
     }
 }

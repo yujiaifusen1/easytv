@@ -8,7 +8,6 @@ import com.fongmi.android.tv.api.loader.BaseLoader;
 import com.fongmi.android.tv.bean.Config;
 import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.impl.Callback;
-import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.Task;
 import com.fongmi.android.tv.utils.UrlUtil;
@@ -70,7 +69,7 @@ abstract class BaseConfig {
                 if (isLoaded()) return;
                 beforeLoad();
                 if (config == null) config = defaultConfig();
-                if (!originPrivateLoad) Server.get().start();
+                if (!originPrivateLoad) VodConfig.ensureServer();
                 load(config);
                 onLoadSuccess();
             }
@@ -123,7 +122,7 @@ abstract class BaseConfig {
     protected void loadConfig(int id, Config config, Callback callback) {
         try {
             BaseLoader.get().awaitClear();
-            if (!originPrivateLoad) Server.get().start();
+            if (!originPrivateLoad) VodConfig.ensureServer();
             OkHttp.cancel(getTag());
             load(config);
             if (taskId.get() != id) return;

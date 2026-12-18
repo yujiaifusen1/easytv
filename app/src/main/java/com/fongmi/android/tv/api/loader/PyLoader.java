@@ -2,7 +2,7 @@ package com.fongmi.android.tv.api.loader;
 
 import android.text.TextUtils;
 
-import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.core.AppContext;
 import com.fongmi.chaquo.Loader;
 import com.github.catvod.crawler.Spider;
 import com.github.catvod.crawler.SpiderDebug;
@@ -15,12 +15,14 @@ public class PyLoader {
     private static final String PY_TAG = "python-spider";
 
     private final ConcurrentHashMap<String, Spider> spiders;
-    private final Loader loader;
+    private volatile Loader loader;  // new Loader() 启动 CPython（约 0.9s），推迟到首次取 py 站源
     private volatile String recent;
 
-    public PyLoader() {
-        spiders = new ConcurrentHashMap<>();
-        loader = new Loader();
+    public PyLoader() { spiders = new ConcurrentHashMap<>(); }
+
+    private synchronized Loader loader() {
+        if (loader == null) loader = new Loader();
+        return loader;
     }
 
     public void clear() {
@@ -60,9 +62,9 @@ public class PyLoader {
      */
     public Spider getSpider(String namespace, String key, String api, String ext) {
         return SpiderInit.load(spiders, BaseLoader.slot(namespace, key),
-                () -> loader.spider(api), spider -> {
+                () -> loader().spider(api), spider -> {
                 spider.siteKey = key;
-                spider.init(App.get(), normalizeExt(ext));
+                spider.init(AppContext.current().context(), normalizeExt(ext));
                 }, e -> {
                 // A failed bridge init is otherwise hard to attribute: SpiderNull then
                 // returns "" for every method, so home/category/search just render empty.

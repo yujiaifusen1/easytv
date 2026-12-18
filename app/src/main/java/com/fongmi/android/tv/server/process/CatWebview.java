@@ -6,8 +6,8 @@ import android.net.Uri;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.event.CatWebEvent;
-import com.fongmi.android.tv.ui.web.CatWebActivity;
 import com.fongmi.android.tv.utils.Notify;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.crawler.SpiderDebug;
 
 /**
@@ -18,6 +18,12 @@ import com.github.catvod.crawler.SpiderDebug;
  * 所以播放页不会被创建。
  */
 public final class CatWebview {
+
+    static {
+        // Register from this side so api.CatAction does not import server.process
+        // (api -> server was a bidirectional package edge).
+        com.fongmi.android.tv.api.CatAction.onWebsiteOpen(CatWebview::open);
+    }
 
     private CatWebview() {
     }
@@ -35,7 +41,9 @@ public final class CatWebview {
      */
     public static void open(String url) {
         try {
-            App.get().startActivity(CatWebActivity.intent(App.get(), url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            Intent intent = com.fongmi.android.tv.server.ApkPushUi.webPageIntent(AppContext.current().context(), url);
+            if (intent == null) throw new IllegalStateException("no web page intent registered");
+            AppContext.current().context().startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             // 通知详情页立刻退场，别等那份可能被堵住好几秒的 detail 结果
             CatWebEvent.post();
         } catch (Throwable e) {
@@ -54,7 +62,7 @@ public final class CatWebview {
     private static void external(String url) {
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            App.get().startActivity(intent);
+            AppContext.current().context().startActivity(intent);
             CatWebEvent.post();
             Notify.show(R.string.cat_web_external);
         } catch (Throwable e) {

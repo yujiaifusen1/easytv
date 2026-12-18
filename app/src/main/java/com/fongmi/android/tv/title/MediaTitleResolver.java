@@ -4,8 +4,14 @@ import com.fongmi.android.tv.bean.AiConfig;
 import com.fongmi.android.tv.bean.TmdbConfig;
 import com.fongmi.android.tv.bean.TmdbItem;
 import com.fongmi.android.tv.utils.TmdbLanguagePolicy;
-import com.fongmi.android.tv.service.AiTitleExtractionService;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.core.setting.SettingSource;
+import com.fongmi.android.tv.setting.SettingKeys;
+import com.fongmi.android.tv.utils.MediaTitleParser;
+import com.fongmi.android.tv.utils.MediaTitleLearningExample;
+import com.fongmi.android.tv.utils.MediaTitleRequest;
+import com.fongmi.android.tv.utils.MediaTitleResolution;
+import com.fongmi.android.tv.utils.MediaTitleCandidate;
 import com.github.catvod.crawler.SpiderDebug;
 
 import java.util.ArrayList;
@@ -47,11 +53,11 @@ public final class MediaTitleResolver {
         if (!skipReason.isEmpty()) {
             if (resolution.getDegradationReason().isEmpty()) resolution.setDegradationReason(skipReason);
             SpiderDebug.log("ai-title", "skip title-extraction reason=%s raw=%s canonical=%s allowAi=%s enabled=%s ready=%s",
-                    skipReason, safe.getRawTitle(), resolution.getCanonicalTitle(), safe.isAllowAi(), Setting.isAiTitleExtraction(), Setting.isAiConfigReady());
+                    skipReason, safe.getRawTitle(), resolution.getCanonicalTitle(), safe.isAllowAi(), SettingSource.current().getBoolean(SettingKeys.AI_TITLE_EXTRACTION, false), Setting.isAiConfigReady());
             return resolution;
         }
 
-        AiConfig config = AiConfig.objectFrom(Setting.getAiConfig());
+        AiConfig config = AiConfig.objectFrom(SettingSource.current().getString(SettingKeys.AI_CONFIG, ""));
         MediaTitleResolution ai = cache.read(safe, config);
         if (ai != null) SpiderDebug.log("ai-title", "cache hit raw=%s canonical=%s confidence=%.2f candidates=%s", safe.getRawTitle(), ai.getCanonicalTitle(), ai.getConfidence(), ai.queryTitles());
         if (ai == null) {
@@ -154,13 +160,9 @@ public final class MediaTitleResolver {
         return compatible;
     }
 
-    private boolean shouldUseAi(MediaTitleRequest request, MediaTitleResolution resolution, boolean forceAi) {
-        return aiSkipReason(request, resolution, forceAi).isEmpty();
-    }
-
     private String aiSkipReason(MediaTitleRequest request, MediaTitleResolution resolution, boolean forceAi) {
         if (!request.isAllowAi()) return "request-disabled";
-        if (!Setting.isAiTitleExtraction()) return "setting-disabled";
+        if (!SettingSource.current().getBoolean(SettingKeys.AI_TITLE_EXTRACTION, false)) return "setting-disabled";
         if (!Setting.isAiConfigReady()) return "config-not-ready";
         if (resolution.getCanonicalTitle().isEmpty()) return "empty-title";
         if (!forceAi && resolution.getConfidence() >= AI_THRESHOLD) return "rule-confidence";

@@ -57,7 +57,7 @@ import com.fongmi.android.tv.ui.custom.CustomNestedScrollView;
 import com.fongmi.android.tv.ui.custom.CustomTextListener;
 import com.fongmi.android.tv.ui.custom.SafeScrollEditText;
 import com.fongmi.android.tv.ui.custom.SettingClipboardOverlay;
-import com.fongmi.android.tv.utils.FileChooser;
+import com.fongmi.android.tv.ui.helper.FileChooser;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Task;
@@ -515,39 +515,6 @@ public class CustomCspDialog extends BaseAlertDialog {
         updateModeVisibility();
         binding.contentScroll.scrollTo(0, 0);
         form.name.requestFocus();
-    }
-
-    private void showOtherEdit(CustomCspSetting.Item item, int position) {
-        syncAllVisibleRows();
-        CustomCspSetting.Item editing = copy(item);
-        List<String> fields = new ArrayList<>(CustomCspSetting.otherFields());
-        String initialField = TextUtils.isEmpty(editing.getOtherKey()) ? fields.get(0) : editing.getOtherKey();
-        if (!fields.contains(initialField)) fields.add(0, initialField);
-        String[] selectedField = {initialField};
-        JsonElement[] selectedValue = {editing.getOtherValue()};
-        TextInputEditText input = createInput(true);
-        TextInputLayout valueLayout = createOtherValueLayout(input);
-        MaterialButton fieldButton = createOtherFieldButton(selectedField[0]);
-        fieldButton.setOnClickListener(view -> ChoiceDialog.showSingle(this, R.string.setting_custom_csp_other_fields, fields.toArray(new String[0]), fields.indexOf(selectedField[0]), which -> {
-            if (TextUtils.equals(selectedField[0], fields.get(which))) return;
-            selectedField[0] = fields.get(which);
-            selectedValue[0] = CustomCspSetting.defaultOtherValue(selectedField[0]);
-            fieldButton.setText(selectedField[0]);
-            updateOtherInput(input, valueLayout, selectedField[0], selectedValue[0]);
-        }));
-        updateOtherInput(input, valueLayout, selectedField[0], selectedValue[0]);
-        final Dialog[] holder = new Dialog[1];
-        holder[0] = LightDialog.create(requireContext(), getString(R.string.setting_custom_csp_other), createOtherEditPanel(fieldButton, valueLayout), getString(R.string.dialog_positive), view -> {
-            try {
-                editing.setOther(selectedField[0], parseOtherInput(selectedField[0], input.getText().toString()));
-                if (position >= 0) adapter.replace(position, editing);
-                else adapter.add(editing);
-                holder[0].dismiss();
-            } catch (Exception e) {
-                Notify.show(R.string.setting_custom_csp_json_invalid);
-            }
-        }, getString(R.string.dialog_negative), null);
-        showManualCloseDialog(holder[0]);
     }
 
     private boolean saveEdit() {
@@ -1031,43 +998,6 @@ public class CustomCspDialog extends BaseAlertDialog {
         layout.addView(input, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         container.addView(layout, new LinearLayoutCompat.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return container;
-    }
-
-    private View createOtherEditPanel(MaterialButton fieldButton, TextInputLayout valueLayout) {
-        LinearLayoutCompat container = new LinearLayoutCompat(requireContext());
-        container.setOrientation(LinearLayoutCompat.VERTICAL);
-        container.setPadding(ResUtil.dp2px(20), ResUtil.dp2px(8), ResUtil.dp2px(20), 0);
-        MaterialTextView label = text(getString(R.string.setting_custom_csp_other_fields), 12, themeTokens().colorOnSurfaceVariant(), true);
-        container.addView(label, new LinearLayoutCompat.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayoutCompat.LayoutParams buttonParams = new LinearLayoutCompat.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
-        buttonParams.topMargin = dp(4);
-        container.addView(fieldButton, buttonParams);
-        LinearLayoutCompat.LayoutParams inputParams = new LinearLayoutCompat.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        inputParams.topMargin = dp(10);
-        container.addView(valueLayout, inputParams);
-        return container;
-    }
-
-    private MaterialButton createOtherFieldButton(String field) {
-        MaterialButton button = new MaterialButton(requireContext());
-        button.setText(field);
-        button.setGravity(Gravity.CENTER_VERTICAL);
-        button.setMinHeight(dp(40));
-        button.setMinimumHeight(dp(40));
-        button.setTextColor(ContextCompat.getColorStateList(requireContext(), R.color.dialog_tonal_button_text));
-        button.setBackgroundTintList(ContextCompat.getColorStateList(requireContext(), R.color.dialog_tonal_button_bg));
-        return button;
-    }
-
-    private TextInputLayout createOtherValueLayout(TextInputEditText input) {
-        TextInputLayout layout = new TextInputLayout(requireContext());
-        ThemeTokens tokens = themeTokens();
-        layout.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
-        layout.setBoxBackgroundColor(tokens.colorSurfaceContainerHighest());
-        layout.setBoxStrokeColor(tokens.colorOutline());
-        layout.setHintTextColor(ColorStateList.valueOf(tokens.colorOnSurfaceVariant()));
-        layout.addView(input, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return layout;
     }
 
     private void updateOtherInput(TextInputEditText input, TextInputLayout layout, String field, JsonElement value) {

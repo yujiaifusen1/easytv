@@ -28,7 +28,6 @@ import androidx.fragment.app.FragmentActivity;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.theme.ThemeTokens;
-import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.setting.PlaybackPerformanceCatalog;
 import com.fongmi.android.tv.setting.PlaybackPerformanceOption;
@@ -42,7 +41,8 @@ import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.PreloadSetting;
 import com.fongmi.android.tv.utils.FileUtil;
 import com.fongmi.android.tv.utils.ResUtil;
-import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
+import com.fongmi.android.tv.core.AppContext;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.textview.MaterialTextView;
@@ -299,7 +299,7 @@ public final class PlaybackPerformanceDialog extends DialogFragment {
         button.setInsetTop(0);
         button.setInsetBottom(0);
         button.setFocusable(true);
-        button.setFocusableInTouchMode(Util.isLeanback());
+        button.setFocusableInTouchMode(DeviceModePolicy.current().isTv());
         button.setCornerRadius(dp(6));
         button.setTextColor(ColorStateList.valueOf(ThemeController.current().colorPrimary()));
         button.setBackgroundTintList(ColorStateList.valueOf(ThemeController.current().colorSurfaceContainerLowest()));
@@ -325,7 +325,7 @@ public final class PlaybackPerformanceDialog extends DialogFragment {
         button.setInsetTop(0);
         button.setInsetBottom(0);
         button.setFocusable(true);
-        button.setFocusableInTouchMode(Util.isLeanback());
+        button.setFocusableInTouchMode(DeviceModePolicy.current().isTv());
         button.setBackgroundTintList(ContextCompat.getColorStateList(requireContext(), R.color.dialog_outlined_button_bg));
         button.setTextColor(ThemeController.current().colorOnSurfaceVariant());
         button.setOnClickListener(listener);
@@ -393,7 +393,7 @@ public final class PlaybackPerformanceDialog extends DialogFragment {
     }
 
     private void configureProfileTabFocus(TabLayout tabs) {
-        if (!Util.isLeanback() || tabs.getChildCount() == 0) return;
+        if (!DeviceModePolicy.current().isTv() || tabs.getChildCount() == 0) return;
         View strip = tabs.getChildAt(0);
         if (!(strip instanceof ViewGroup tabStrip)) return;
         for (int i = 0; i < tabStrip.getChildCount(); i++) {
@@ -501,30 +501,6 @@ public final class PlaybackPerformanceDialog extends DialogFragment {
         }
         // Restore after layout so ScrollView's focus handling cannot move us.
         OneShotPreDrawListener.add(scroll, () -> scroll.scrollTo(0, scrollY));
-    }
-
-    private void showConfirmDialog(
-            int title,
-            int message,
-            int confirm,
-            Runnable action) {
-        showModal(PlaybackPerformanceModal.confirm(
-                requireContext(),
-                getString(title),
-                getString(message),
-                getString(R.string.dialog_cancel),
-                getString(confirm),
-                action));
-    }
-
-    private void showModal(Dialog dialog) {
-        if (dialog == null) return;
-        if (modalDialog != null) modalDialog.dismiss();
-        modalDialog = dialog;
-        dialog.setOnDismissListener(ignored -> {
-            if (modalDialog == dialog) modalDialog = null;
-        });
-        dialog.show();
     }
 
     private String playerName() {
@@ -836,7 +812,7 @@ public final class PlaybackPerformanceDialog extends DialogFragment {
                 ? ThemeController.current().colorPrimary() : ThemeController.current().colorOutlineVariant()));
         button.setStrokeWidth(dp(1));
         button.setFocusable(true);
-        button.setFocusableInTouchMode(Util.isLeanback());
+        button.setFocusableInTouchMode(DeviceModePolicy.current().isTv());
         button.setEnabled(action != null);
         button.setOnFocusChangeListener((view, hasFocus) ->
                 styleRow(button, action != null, overridden, hasFocus));
@@ -969,7 +945,7 @@ public final class PlaybackPerformanceDialog extends DialogFragment {
     }
 
     private boolean isMpvVulkanAvailable() {
-        return MPVLib.isVulkanRendererAvailable(App.get());
+        return MPVLib.isVulkanRendererAvailable(AppContext.current().context());
     }
 
     private String onOff(boolean value) {

@@ -10,6 +10,7 @@ import androidx.core.content.FileProvider;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.impl.Callback;
+import com.fongmi.android.tv.core.AppContext;
 import com.github.catvod.utils.Path;
 
 import java.io.BufferedInputStream;
@@ -17,12 +18,10 @@ import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.net.URLConnection;
 import java.text.DecimalFormat;
 import java.util.Enumeration;
 import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -41,19 +40,7 @@ public class FileUtil {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         intent.setDataAndType(getShareUri(file), FileUtil.getMimeType(file.getName()));
-        App.get().startActivity(intent);
-    }
-
-    public static void gzipCompress(File target) {
-        byte[] buffer = new byte[16384];
-        try (FileInputStream is = new FileInputStream(target); GZIPOutputStream os = new GZIPOutputStream(new FileOutputStream(target.getAbsolutePath() + ".gz"))) {
-            int read;
-            while ((read = is.read(buffer)) > 0) os.write(buffer, 0, read);
-        } catch (IOException e) {
-            e.printStackTrace();
-        } finally {
-            Path.clear(target);
-        }
+        AppContext.current().context().startActivity(intent);
     }
 
     public static void gzipDecompress(File target, File path) {
@@ -154,12 +141,27 @@ public class FileUtil {
     }
 
     public static Uri getShareUri(File file) {
-        return FileProvider.getUriForFile(App.get(), App.get().getPackageName() + ".provider", file);
+        return FileProvider.getUriForFile(AppContext.current().context(), AppContext.current().context().getPackageName() + ".provider", file);
     }
 
     private static String getMimeType(String fileName) {
         String mimeType = URLConnection.guessContentTypeFromName(fileName);
         return TextUtils.isEmpty(mimeType) ? "*/*" : mimeType;
+    }
+
+    /**
+     * Media3 MIME type for a subtitle file, by extension.
+     *
+     * <p>Lives here rather than on {@code player.PlayerHelper} because {@code bean.Sub}
+     * needs it while parsing, and {@code bean -> player} was one of the bidirectional
+     * package edges. The mapping is a pure extension lookup with no player state.
+     */
+    public static String getSubtitleMimeType(String path) {
+        if (TextUtils.isEmpty(path)) return "";
+        if (path.endsWith(".vtt")) return androidx.media3.common.MimeTypes.TEXT_VTT;
+        if (path.endsWith(".ssa") || path.endsWith(".ass")) return androidx.media3.common.MimeTypes.TEXT_SSA;
+        if (path.endsWith(".ttml") || path.endsWith(".xml") || path.endsWith(".dfxp")) return androidx.media3.common.MimeTypes.APPLICATION_TTML;
+        return androidx.media3.common.MimeTypes.APPLICATION_SUBRIP;
     }
 
     public static String byteCountToDisplaySize(long size) {

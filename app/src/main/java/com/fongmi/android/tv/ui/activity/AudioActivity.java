@@ -28,7 +28,7 @@ import com.fongmi.android.tv.Constant;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.api.SiteApi;
 import com.fongmi.android.tv.bean.Episode;
-import com.fongmi.android.tv.bean.History;
+import com.fongmi.android.tv.bean.HistoryView;
 import com.fongmi.android.tv.bean.Flag;
 import com.fongmi.android.tv.bean.Keep;
 import com.fongmi.android.tv.bean.Result;
@@ -41,8 +41,9 @@ import com.fongmi.android.tv.player.PlayerManager;
 import com.fongmi.android.tv.service.PlaybackService;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.core.setting.SettingValues;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
-import com.fongmi.android.tv.ui.audio.AudioHistory;
+import com.fongmi.android.tv.service.AudioHistory;
 import com.fongmi.android.tv.ui.audio.AudioMiniPlayer;
 import com.fongmi.android.tv.ui.audio.AudioPlaybackReconciliation;
 import com.fongmi.android.tv.ui.audio.AudioPlaybackResolver;
@@ -156,7 +157,7 @@ public class AudioActivity extends PlaybackActivity {
     public static boolean startSite(Activity activity, String key, String id, String name, String pic, String mark) {
         if (PlayerSetting.isImmersiveAudioMode()) return VideoActivity.startImmersiveAudioSite(activity, key, id, name, pic, mark);
         if (SiteApi.PUSH.equals(key)) return false;
-        if (!AudioUtil.isAudioSiteEnabled(key)) return false;
+        if (!AudioUtil.isAudioSiteEnabled(key, Setting::isAudioSiteEnabled)) return false;
         Notify.show("正在加载音频");
         Task.execute(() -> {
             try {
@@ -191,7 +192,7 @@ public class AudioActivity extends PlaybackActivity {
 
     public static boolean startIfAudio(Activity activity, String playbackKey, String siteKey, String flag, String vodName, String vodPic, List<Episode> episodes, int index, Result result, long timeout) {
         if (PlayerSetting.isImmersiveAudioMode()) return false;
-        if (!AudioUtil.isAudioSiteEnabled(siteKey)) return false;
+        if (!AudioUtil.isAudioSiteEnabled(siteKey, Setting::isAudioSiteEnabled)) return false;
         boolean audio = AudioUtil.isAudio(result);
         if (SiteApi.PUSH.equals(siteKey) && !audio) return false;
         if (!audio && (result == null || result.getUrl().isEmpty())) return false;
@@ -980,7 +981,7 @@ public class AudioActivity extends PlaybackActivity {
         }
 
         // Green (legacy)
-        if (type == 0 && wall == Setting.WALL_GREEN) {
+        if (type == 0 && wall == SettingValues.WALL_GREEN) {
             binding.backdrop.setImageResource(R.drawable.wallpaper_1);
             return;
         }
@@ -1217,7 +1218,7 @@ public class AudioActivity extends PlaybackActivity {
         if (resumeApplied) return;
         resumeApplied = true;
         if (!canUseVodRecord()) return;
-        History history = AudioHistory.find(getSiteKey(), getVodIdFromPlaybackKey());
+        HistoryView history = AudioHistory.find(getSiteKey(), getVodIdFromPlaybackKey());
         if (history == null) return;
         Episode episode = getCurrentEpisode();
         String remarks = episode == null ? getSubtitleText() : episode.getDisplayName();

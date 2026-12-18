@@ -28,12 +28,12 @@ import com.fongmi.android.tv.utils.GithubProxy;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Task;
-import com.fongmi.android.tv.utils.Util;
+import com.fongmi.android.tv.device.DeviceModePolicy;
+import com.fongmi.android.tv.core.AppContext;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.github.catvod.net.OkHttp;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 public final class AboutDialog {
@@ -47,7 +47,7 @@ public final class AboutDialog {
 
     public static void show(FragmentActivity activity, Runnable updateAction) {
         DialogAboutBinding binding = DialogAboutBinding.inflate(LayoutInflater.from(activity));
-        binding.version.setText(activity.getString(R.string.about_version, AppVersion.fullName(), BuildConfig.FLAVOR_mode, BuildConfig.FLAVOR_abi));
+        binding.version.setText(activity.getString(R.string.about_version, AppVersion.fullName(), com.fongmi.android.tv.device.DeviceModePolicy.current().flavorName(), BuildConfig.FLAVOR));
 
         Dialog dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -174,17 +174,17 @@ public final class AboutDialog {
                 long start = System.nanoTime();
                 try (var response = OkHttp.newCall(OkHttp.client(PROBE_TIMEOUT_MS), GithubProxy.probeUrl(source), source).execute()) {
                     long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-                    String value = App.get().getString(R.string.setting_github_proxy_latency, elapsed);
+                    String value = AppContext.current().context().getString(R.string.setting_github_proxy_latency, elapsed);
                     App.post(() -> adapter.setLatency(source, value));
                 } catch (Exception e) {
-                    App.post(() -> adapter.setLatency(source, App.get().getString(R.string.setting_github_proxy_latency_failed)));
+                    App.post(() -> adapter.setLatency(source, AppContext.current().context().getString(R.string.setting_github_proxy_latency_failed)));
                 }
             });
         }
     }
 
     private static void configureGithubProxyWindow(FragmentActivity activity, AlertDialog dialog, DialogGithubProxyBinding binding) {
-        boolean leanback = Util.isLeanback();
+        boolean leanback = DeviceModePolicy.current().isTv();
         Window window = dialog.getWindow();
         if (window == null) return;
         // 手机与电视都铺满全屏：不再按屏幕比例手算宽高，列表改为吃掉剩余空间。
@@ -262,7 +262,7 @@ public final class AboutDialog {
     private static boolean configureWindow(FragmentActivity activity, Dialog dialog, DialogAboutBinding binding) {
         Window window = dialog.getWindow();
         if (window == null) return false;
-        if (Util.isLeanback()) return configureFullscreenWindow(window, binding);
+        if (DeviceModePolicy.current().isTv()) return configureFullscreenWindow(window, binding);
         WindowManager.LayoutParams params = window.getAttributes();
         params.width = (int) (ResUtil.getScreenWidth(activity) * (ResUtil.isLand(activity) ? 0.62f : 0.92f));
         params.height = WindowManager.LayoutParams.WRAP_CONTENT;
